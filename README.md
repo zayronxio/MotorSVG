@@ -34,8 +34,14 @@ demostración visual verificable.
   parámetros configurables por elemento (gravedad, amortiguación,
   rigidez/memoria de forma) y colisión básica contra cabeza y torso.
   En la demo reaccionan con retraso e inercia el cabello largo (dos
-  mechones), la bufanda, el extremo suelto de la manga y el faldón de
-  la camiseta, y se asientan sin oscilación infinita. Demo
+  mechones), la bufanda y el faldón de la camiseta, y se asientan sin
+  oscilación infinita. Mejoras integradas el 2027-01-01 (archivos
+  subidos por Adolfo): IK que resta el ángulo de reposo entre huesos,
+  raíz de brazo y manga repartida entre pecho y hombro para que el
+  hombro se estire al levantar el brazo en vez de abrirse, casquete
+  que cubre la unión torso-manga, faldón integrado a los vértices de
+  la propia camiseta (sin pieza flotante ni extremo suelto de manga)
+  y mano más pegada a la muñeca. Demo
   `motor-animacion-2d-fase-4-fisica.mp4` (saludo, salto con giro,
   caminata, asentamiento).
 - **Fases 5-8: no hechas.** Calzado, animaciones de alto nivel,
@@ -136,9 +142,9 @@ ffmpeg -framerate 30 -i /tmp/png/frame-%04d.png -f lavfi \
 
 ## Repositorio
 
-Listo para subir a GitHub: sin dependencias, sin secretos y con
-`.gitignore` para salidas de render y temporales. Requisitos para
-correrlo: Node (motor y pruebas) y, solo para rasterizar el vídeo,
-Python 3 con Pillow y ffmpeg. Las pruebas y la demo se corren con
-los comandos de la sección Pruebas. La conexión y subida a GitHub la
-hace Adolfo; aquí no se sube nada.
+Publicado en https://github.com/zayronxio/MotorSVG (rama `main`):
+sin dependencias, sin secretos y con `.gitignore` para salidas de
+render y temporales. Requisitos para correrlo: Node (motor y
+pruebas) y, solo para rasterizar el vídeo, Python 3 con Pillow y
+ffmpeg. Las pruebas y la demo se corren con los comandos de la
+sección Pruebas.

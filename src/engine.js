@@ -160,7 +160,7 @@ export function solveTwoBoneIK(root, mid, endBindPos, target, bendSign) {
   const rootWorldAngle = targetAngle - bendSign * shoulderOffset;
   const parentAngle = root.parent ? totalAngle(root.parent) : 0;
   root.setAngle(rootWorldAngle - root.bindAngle - parentAngle);
-  mid.setAngle(bendSign * flex);
+  mid.setAngle(bendSign * flex - Math.atan2(Math.sin(mid.bindAngle - root.bindAngle), Math.cos(mid.bindAngle - root.bindAngle)));
   return bendSign * flex;
 }
 export function totalAngle(bone) {

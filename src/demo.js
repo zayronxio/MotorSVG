@@ -4,7 +4,7 @@ import {
   V, clamp, smoothstep, easeInOut, Skeleton, solveTwoBoneIK,
   buildStripMesh, skinMesh, totalAngle,
 } from './engine.js';
-import { Garment, garmentDrawList } from './clothing.js';
+import { Garment, garmentDrawList, deformGarmentPart } from './clothing.js';
 import { SecondaryChain, ribbonPolygon } from './physics.js';
 
 export const W = 1080, H = 1920, FPS = 30, DURATION = 12;
@@ -183,7 +183,44 @@ function buildMeshes(sk) {
       zones: pantalonZones, foldColor: [30, 52, 86],
     },
   ]);
+  // Raíz del brazo y de la manga repartida entre pecho y hombro, para que
+  // el hombro se estire al levantar el brazo en lugar de abrirse.
+  blendShoulder(body.armN, b('chest'), b('shN'), 0.4);
+  blendShoulder(body.armF, b('chest'), b('shF'), 0.4);
+  blendShoulder(camiseta.part('mangaN').mesh, b('chest'), b('shN'), 0.6);
+  blendShoulder(camiseta.part('mangaF').mesh, b('chest'), b('shF'), 0.6);
   return { body, camiseta, pantalones };
+}
+
+// reach: fracción del primer segmento donde se reparten los pesos.
+function blendShoulder(mesh, chest, shoulder, reach) {
+  for (const v of mesh.vertices) {
+    const { segIdx, f } = v.ring;
+    if (segIdx !== 0 || f >= reach) continue;
+    const w = 0.35 + 0.65 * smoothstep(0, reach, f);
+    v.weights = [{ bone: shoulder, weight: w }, { bone: chest, weight: 1 - w }];
+  }
+}
+
+// El faldón no es una pieza aparte: el retraso de las cadenas desplaza los
+// vértices inferiores de la propia camiseta. draw comparte esos puntos.
+function swayHem(mesh, deformed, chains, t, bobY) {
+  const offsets = chains.map((c) => {
+    const tip = c.simulate(t).at(-1);
+    const rest = c.restWorld(t).at(-1);
+    return [clamp(tip[0] - rest[0], -18, 18), clamp(tip[1] - rest[1], -10, 10)];
+  });
+  const C = mesh.cols.length;
+  deformed.forEach((p, i) => {
+    const v = mesh.vertices[i];
+    const k = 1 - smoothstep(0, 0.28, v.sGlobal);
+    if (k === 0) return;
+    const u = ((i % C) / (C - 1)) * (offsets.length - 1);
+    const j = Math.min(Math.floor(u), offsets.length - 2);
+    const o = V.lerp(offsets[j], offsets[j + 1], u - j);
+    p[0] += o[0] * k;
+    p[1] += o[1] * k;
+  });
 }
 
 const ellipsePts = (c, rx, ry, rot = 0, n = 36) => {
@@ -318,15 +355,10 @@ function secondaryChains() {
       anchorAt: boneAnchor('neck', [598, 792]),
       gravity: 2100, damping: 0.978, stiffness: 0.045, colliders: bodyColliders,
     }),
-    manga: new SecondaryChain({
-      restOffsets: [[0, 0], [10, 42], [16, 86]],
-      anchorAt: boneAnchor('shN', [614, 986]),
-      gravity: 2600, damping: 0.975, stiffness: 0.09, colliders: bodyColliders,
-    }),
     faldon: [452, 525, 598].map((x) => new SecondaryChain({
-      restOffsets: [[0, 0], [0, 62], [0, 126]],
-      anchorAt: boneAnchor('pelvis', [x, 1146]),
-      gravity: 2800, damping: 0.972, stiffness: 0.11, colliders: bodyColliders,
+      restOffsets: [[0, 0], [0, 44], [0, 88]],
+      anchorAt: boneAnchor('pelvis', [x, 1060]),
+      gravity: 2800, damping: 0.972, stiffness: 0.11,
     })),
   };
 }
@@ -399,36 +431,26 @@ export function frameDrawList(t) {
   const pelvisT = b('pelvis').worldTransform();
   draw.push({
     type: 'poly',
-    pts: shift(smoothCurve([[424, 1085], [624, 1085], [632, 1152], [520, 1176], [418, 1148]]
-      .map((p) => pelvisT.apply(p)))),
+    pts: shift([[432, 1100], [616, 1100], [618, 1150], [520, 1170], [430, 1146]]
+      .map((p) => pelvisT.apply(p))),
     fill: JEANS_D,
   });
   pushMesh(meshes.body.legN, [{ sJoint: legSJoint, flex: legFlex, innerSign: 1 }]);
   pushGarment(meshes.pantalones, { piernaN: legFlexInfoN }, ['piernaN']);
   draw.push(...shoe(b('kneeN'), P.ankN, clamp(Math.abs(legFlex), 0, 1), false, bobY));
-  pushGarment(meshes.camiseta, {
-    torso: [
-      { sJoint: 0.88, flex: waveAmt * 1.25, innerSign: -1 },
-      { sJoint: 0.16, flex: 0.12 + legDemo * 0.8, innerSign: -1 },
-    ],
-  }, ['torso']);
-  { // faldón de la camiseta: 3 cadenas, tela que reacciona con retraso
-    const cols = chains.faldon.map((c) => c.simulate(t));
-    for (let r = 0; r < 2; r++) {
-      draw.push({ type: 'poly',
-        pts: [cols[0][r], cols[1][r], cols[2][r], cols[2][r + 1], cols[1][r + 1], cols[0][r + 1]],
-        fill: shade(TEAL, 0.92 - r * 0.1) });
-    }
-  }
+  const torso = meshes.camiseta.part('torso');
+  const shirt = deformGarmentPart(torso, [
+    { sJoint: 0.88, flex: waveAmt * 0.4, innerSign: -1 },
+    { sJoint: 0.16, flex: 0.12 + legDemo * 0.8, innerSign: -1 },
+  ], { overlay });
+  swayHem(torso.mesh, shirt.deformed, chains.faldon, t, bobY);
+  for (const d of shirt.draw) draw.push({ ...d, pts: shift(d.pts) });
+  // Casquete del hombro: cubre la unión entre torso y manga.
+  const shoulderN = b('shN').jointPos();
+  draw.push({ type: 'circle', c: [shoulderN[0] - 8, shoulderN[1] + 6 + bobY], r: 40, fill: TEAL });
   pushMesh(meshes.body.armN, [{ sJoint: armSJoint, flex: armFlex, innerSign: -1 }]);
   pushGarment(meshes.camiseta,
     { mangaN: [{ sJoint: 0.2, flex: shoulderFlex, innerSign: -1 }] }, ['mangaN']);
-  { // extremo suelto de la manga: se retrasa y se asienta (Fase 4)
-    const pts = chains.manga.simulate(t);
-    draw.push({ type: 'poly', pts: smoothCurve(ribbonPolygon(pts,
-      (f) => 80 + 18 * f)), fill: shade(TEAL, 0.88) });
-  }
-
   // ----- Manos -----
   draw.push(...hand(b('elN'), P.wrN, waveAmt, bobY));
   draw.push(...hand(b('elF'), P.wrF, 0, bobY, true));
@@ -520,7 +542,7 @@ export function frameDrawList(t) {
   draw.push({ type: 'text', x: W / 2, y: 118, str: 'Motor 2D articulado', size: 54, fill: [43, 58, 74, 255], align: 'center', bold: true });
   draw.push({ type: 'text', x: W / 2, y: 172, str: 'Fase 4 · Física secundaria', size: 34, fill: [110, 96, 78, 255], align: 'center' });
   const labels = [
-    { from: 0, to: 3.3, title: 'Cabello, bufanda y manga', sub: 'reaccionan con retraso al saludar' },
+    { from: 0, to: 3.3, title: 'Cabello, bufanda y faldón', sub: 'reaccionan con retraso al saludar' },
     { from: 3.3, to: 5.3, title: 'Salto con giro', sub: 'inercia y gravedad, paso fijo' },
     { from: 5.3, to: 9.4, title: 'Caminata', sub: 'faldón y cabello se balancean' },
     { from: 9.4, to: 12.01, title: 'Se asienta', sub: 'amortiguación sin oscilación infinita' },
@@ -561,7 +583,7 @@ function hand(forearmBone, wristBind, waveAmt, bobY, far = false) {
   const angF = totalAngle(forearmBone) + Math.atan2(
     wristBind[1] - forearmBone.bindPos[1], wristBind[0] - forearmBone.bindPos[0]);
   const dir = [Math.cos(angF), Math.sin(angF)];
-  const palm = V.add(wrist, V.mul(dir, 34));
+  const palm = V.add(wrist, V.mul(dir, 24));
   const col = far ? SKIN_SH : SKIN;
   const out = [{ type: 'poly', pts: ellipsePts([palm[0], palm[1] + bobY], 30, 36, angF), fill: col }];
   // Dedos: abanico al saludar, recogidos en reposo
