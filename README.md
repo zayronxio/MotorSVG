@@ -61,7 +61,7 @@ demostración visual verificable.
   GitHub por instrucción de Adolfo.
 - **Fases 6-8: no hechas.** Animaciones de alto nivel, herramientas
   de configuración y exportación formal quedan pendientes, en ese
-  orden.
+  orden. La propuesta MotorSVG 2.0 (abajo) las reordena.
 
 ## Decisión SVG / Canvas / WebGL
 
@@ -102,6 +102,7 @@ node tools/test-engine.mjs        # DQ e IK exactos en casos conocidos
 node tools/test-clothing.mjs      # zonas, recuperación, arrugas, determinismo
 node tools/test-physics.mjs       # inercia, asentamiento, colisión, determinismo
 node tools/test-footwear.mjs      # estados del calzado, contacto, sin deslizamiento
+node tools/test-advanced-deformation.mjs # 2.0: pesos, correctivos, volumen, límites IK
 node tools/render.mjs /tmp/salida # frames.json + SVG de ejemplo
 python3 tools/raster.py /tmp/salida/frames.json /tmp/png
 ffmpeg -framerate 30 -i /tmp/png/frame-%04d.png -f lavfi \
@@ -206,6 +207,60 @@ pivotes normalizados (100 = 1 H, 1 H = 270 px), anchos de hombros
 0.17×0.12 H, boca 0.25 H; chaqueta de mezclilla, camiseta blanca,
 pantalón azul, tenis blancos con verde, cabello largo con física
 secundaria. Prueba de proporciones: `tools/test-chica.mjs`;
-render: `tools/render-chica.mjs`. Nota: la ficha declara altura
-total 4.45 H pero sus pivotes llegan al tobillo en 4.65 H
-(≈4.95 H con calzado); se priorizaron pivotes y anchos tal cual.
+render: `tools/render-chica.mjs`. Nota: la ficha declaraba altura
+total 4.45 H, inconsistente con sus pivotes (tobillo en 4.65 H,
+4.95 H con calzado); corregida a 4.95 H en MotorSVG 2.0 Fase 1.
+
+## MotorSVG 2.0 (propuesta aprobada el 2027-01-01)
+
+Conversión a motor más completo para personajes ilustrados tipo
+dibujo tradicional, animables por código, sin empezar de cero.
+Sistema híbrido: esqueleto 2D, Dual Quaternion, mallas 2D de ropa y
+cabello, correctivos geométricos y física simplificada (no tejido
+3D completo). Orden: 1 piel/pesos/correctivos, 2 ropa dinámica y
+colisiones, 3 cabello y física secundaria, 4 rostro y sincronización
+labial, 5 animaciones reutilizables, 6 optimización/exportación.
+Archivos nuevos previstos: `advanced-deformation.js` (hecho),
+`facial-rig.js`, `hair.js`, `garment-physics.js`,
+`animation-system.js`, `collision.js`, `character.js`,
+`rig-profile.js`, `index.js`.
+
+### 2.0 Fase 1 — Piel y correctivos: hecha
+
+`src/advanced-deformation.js`, sobre el DQ existente:
+
+- Pesos de influencia editables por vértice (`setVertexWeights`,
+  `paintWeights` con pincel) con normalización garantizada.
+- Suavizado laplaciano de pesos entre vecinos (`smoothWeights`),
+  respetando zonas rígidas/blandas por vértice (`assignRigidity`:
+  pecho rígido, pliegues de codo/rodilla blandos).
+- Correctivos anatómicos por articulación —codo, hombro, rodilla y
+  cadera— activados por el ángulo de flexión, con compresión
+  interior y estiramiento exterior independientes, bulto muscular,
+  pliegue y recogido longitudinal de la piel interior.
+- Conservación de volumen de la tira: compensación del ancho
+  lateral para acercar el área a la de reposo sin mover la línea
+  central. Prevención de cruces: el ancho no colapsa ni se invierte
+  y cada anillo mantiene su orden lateral.
+- IK con límites anatómicos (`ANATOMICAL_LIMITS` en `engine.js`):
+  flexión máxima de codo ~150° y rodilla ~135°, rangos de
+  hombro/cadera y límites por hueso; si un límite recorta, el
+  extremo no llega al objetivo antes que doblar mal la articulación.
+- Aplicado a la chica joven: correctivo de hombro al saludar, codo
+  al flexionar, cadera y rodilla al caminar, con panel de pesos en
+  la demo (color = hueso dominante, blanco = zona rígida).
+- Corrección de ficha: altura total 4.45 H declarada era
+  inconsistente con los pivotes (tobillo 4.65 H + calzado 0.30 H);
+  la altura geométrica es **4.95 H**, corregida en
+  `especificacion.json`, `personaje-chica.js` y las pruebas.
+- Pruebas: `tools/test-advanced-deformation.mjs` (27 comprobaciones:
+  pesos, suavizado, rigidez, correctivos, volumen, cruces, límites
+  IK, integración). Demo
+  `motor-animacion-2d-2.0-fase1-correctivos.mp4`. Sin subir a GitHub
+  todavía, por instrucción de Adolfo.
+
+Limitaciones de esta fase: correctivos paramétricos por preset, no
+formas esculpidas por pose; pesos editables por código/pincel, aún
+sin herramienta visual de pintado; volumen conservado por área de
+tira 2D, no volumen real; la ropa sigue con el sistema de zonas de
+la Fase 3 (tensión/compresión y colisiones son la 2.0 Fase 2).

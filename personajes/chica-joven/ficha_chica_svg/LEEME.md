@@ -18,3 +18,12 @@ Este paquete contiene una ficha numérica para reconstruir el personaje femenino
 3. Usar solapamientos en hombros, codos, muñecas, caderas, rodillas y tobillos.
 4. Mantener los detalles de ropa unidos a la prenda correspondiente durante la deformación.
 5. Permitir movimiento secundario del cabello sin alterar la geometría facial.
+
+## Corrección de altura (2027-01-01, MotorSVG 2.0)
+
+La ficha declaraba altura total 4.45 H, pero sus pivotes llegan al
+tobillo en 4.65 H y el calzado suma 0.30 H: la altura total
+geométrica es **4.95 H**. Se corrigieron `altura_total_H` y la
+distribución vertical en `especificacion.json` (el valor original
+queda registrado en `altura_total_declarada_original_H`). Pivotes y
+anchos no cambian.

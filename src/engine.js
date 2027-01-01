@@ -139,29 +139,64 @@ export class Skeleton {
   reset() { for (const b of this.bones.values()) b.angle = 0; }
 }
 
+// Límites anatómicos orientativos (radianes) para IK: flexión máxima
+// de la articulación intermedia y rango del hueso raíz. Son valores
+// de dibujo tradicional, no medicina: evitan codos/rodillas que se
+// doblan al revés o se hiperflexionan en poses extremas.
+export const ANATOMICAL_LIMITS = {
+  codo: { minFlex: 0, maxFlex: 2.62 },      // ~150°
+  rodilla: { minFlex: 0, maxFlex: 2.35 },   // ~135°
+  hombro: { rootRange: [-2.95, 0.85] },
+  cadera: { rootRange: [-1.25, 0.65] },
+};
+
 // IK analítica de dos huesos. root y mid son Bone; endBindPos es la
 // posición de reposo del extremo (muñeca/tobillo). bendSign: +1 o -1,
 // lado hacia el que se dobla la articulación intermedia.
 // Devuelve el ángulo de flexión firmado (0 = recto).
-export function solveTwoBoneIK(root, mid, endBindPos, target, bendSign) {
+//
+// MotorSVG 2.0: límites anatómicos. opts puede traer
+// {minFlex, maxFlex} para la articulación intermedia y
+// {rootRange:[min,max]} para el hueso raíz; si no, se respetan los
+// minAngle/maxAngle declarados en cada hueso. Cuando un límite
+// recorta la solución, el extremo ya no llega exacto al objetivo
+// (preferimos una articulación sana a un alcance imposible) y la
+// flexión devuelta es la realmente aplicada.
+export function solveTwoBoneIK(root, mid, endBindPos, target, bendSign, opts = {}) {
   const rootPos = root.parent
     ? root.parent.worldTransform().apply(root.bindPos)
     : root.bindPos;
   const L1 = root.length, L2 = mid.length;
   const toTarget = V.sub(target, rootPos);
-  let dist = clamp(V.len(toTarget), Math.abs(L1 - L2) + 1, L1 + L2 - 1);
+  const minFlex = opts.minFlex ?? 0;
+  const maxFlex = opts.maxFlex ?? Math.PI;
+  // Distancia alcanzable con la flexión limitada: por ley de cosenos,
+  // dist² = L1² + L2² + 2·L1·L2·cos(flex).
+  const distForFlex = (flex) => Math.sqrt(
+    L1 * L1 + L2 * L2 + 2 * L1 * L2 * Math.cos(clamp(flex, 0, Math.PI)));
+  const distMin = Math.max(Math.abs(L1 - L2) + 1, distForFlex(maxFlex));
+  const distMax = Math.min(L1 + L2 - 1, distForFlex(minFlex));
+  let dist = clamp(V.len(toTarget), Math.min(distMin, distMax), Math.max(distMin, distMax));
   const dir = V.norm(toTarget);
   const cosElbow = clamp((L1 * L1 + L2 * L2 - dist * dist) / (2 * L1 * L2), -1, 1);
   const elbowInterior = Math.acos(cosElbow);          // ángulo interior
-  const flex = Math.PI - elbowInterior;               // 0 = recto
+  const flex = clamp(Math.PI - elbowInterior, minFlex, maxFlex); // 0 = recto
   const cosShoulder = clamp((L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist), -1, 1);
   const shoulderOffset = Math.acos(cosShoulder);
   const targetAngle = Math.atan2(dir[1], dir[0]);
   const rootWorldAngle = targetAngle - bendSign * shoulderOffset;
   const parentAngle = root.parent ? totalAngle(root.parent) : 0;
-  root.setAngle(rootWorldAngle - root.bindAngle - parentAngle);
-  mid.setAngle(bendSign * flex - Math.atan2(Math.sin(mid.bindAngle - root.bindAngle), Math.cos(mid.bindAngle - root.bindAngle)));
-  return bendSign * flex;
+  const rootRange = opts.rootRange || [root.minAngle, root.maxAngle];
+  const rootLocal = clamp(
+    rootWorldAngle - root.bindAngle - parentAngle, rootRange[0], rootRange[1]);
+  root.setAngle(rootLocal);
+  const bindDelta = Math.atan2(
+    Math.sin(mid.bindAngle - root.bindAngle),
+    Math.cos(mid.bindAngle - root.bindAngle));
+  mid.setAngle(bendSign * flex - bindDelta);
+  // Flexión realmente aplicada tras los límites del hueso intermedio.
+  const appliedFlex = Math.abs(mid.angle + bindDelta);
+  return bendSign * appliedFlex;
 }
 export function totalAngle(bone) {
   let a = 0;

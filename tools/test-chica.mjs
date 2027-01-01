@@ -22,6 +22,10 @@ console.log(`${h1 === hash(2.0) ? 'OK  ' : 'FALLO'} frame(t) determinista t=2.0`
 if (h1 !== hash(2.0)) fallos++;
 console.log(`${h1 !== h2 ? 'OK  ' : 'FALLO'} frame(t) cambia con t`);
 if (h1 === h2) fallos++;
-console.log(`altura con calzado según pivotes: ${m.alturaConCalzadoH.toFixed(2)} H `
-  + `(ficha declara ${FICHA.alturaTotalDeclaradaH} H; se priorizaron pivotes)`);
+// Corrección MotorSVG 2.0: altura total geométrica 4.95 H
+// (tobillo 4.65 H + calzado 0.30 H); la ficha declaraba 4.45 H.
+cerca('altura total corregida', m.alturaConCalzadoH, 4.95, 0.01);
+cerca('altura total en FICHA', FICHA.alturaTotalH, 4.95, 0.001);
+console.log(`altura total: ${m.alturaConCalzadoH.toFixed(2)} H `
+  + `(corregida; la ficha declaraba ${FICHA.alturaTotalDeclaradaOriginalH} H)`);
 process.exit(fallos ? 1 : 0);

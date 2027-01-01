@@ -2,26 +2,27 @@
   "titulo": "Ficha antropométrica aproximada — personaje femenino de referencia",
   "unidad": "H",
   "unidad_definicion": "H equivale a la altura de la cabeza, desde la parte superior del cabello hasta el mentón.",
-  "nota": "Medidas estimadas visualmente a partir de la ilustración. Son parámetros iniciales de modelado, no mediciones anatómicas exactas.",
+  "nota": "Medidas estimadas visualmente a partir de la ilustración. Son parámetros iniciales de modelado, no mediciones anatómicas exactas. Corrección 2027-01-01 (MotorSVG 2.0): la altura total declarada originalmente (4.45 H) era inconsistente con los pivotes (tobillo a 4.65 H) más el calzado (0.30 H); la altura total geométrica correcta es 4.95 H. Se corrigió altura_total_H y la distribución vertical; pivotes y anchos no cambian.",
   "proporciones_generales": {
-    "altura_total_H": 4.45,
-    "ancho_cabeza_cabello_H": 1.20,
+    "altura_total_H": 4.95,
+    "ancho_cabeza_cabello_H": 1.2,
     "ancho_rostro_H": 0.76,
     "ancho_hombros_H": 1.38,
     "ancho_cintura_H": 0.92,
     "ancho_caderas_H": 1.13,
     "longitud_torso_y_pelvis_H": 1.55,
     "longitud_piernas_hasta_tobillos_H": 2.35,
-    "altura_calzado_H": 0.30
+    "altura_calzado_H": 0.3,
+    "altura_total_declarada_original_H": 4.45
   },
   "distribucion_vertical_porcentaje_altura_total": {
-    "cabeza_y_cabello": 22.5,
+    "cabeza_y_cabello": 20.2,
     "cuello": 3.0,
-    "torso": 24.0,
-    "pelvis": 7.0,
-    "muslos": 19.0,
-    "pantorrillas": 17.0,
-    "calzado": 7.5
+    "torso": 23.6,
+    "pelvis": 10.7,
+    "muslos": 19.2,
+    "pantorrillas": 17.2,
+    "calzado": 6.1
   },
   "brazos": {
     "brazo_superior_longitud_H": 0.72,
@@ -32,7 +33,7 @@
     "muneca_ancho_H": 0.12,
     "mano_longitud_H": 0.43,
     "mano_ancho_H": 0.25,
-    "dedos_longitud_aproximada_H": 0.20
+    "dedos_longitud_aproximada_H": 0.2
   },
   "piernas": {
     "muslo_longitud_H": 0.95,
@@ -40,9 +41,9 @@
     "rodilla_ancho_H": 0.35,
     "pantorrilla_longitud_H": 0.85,
     "pantorrilla_ancho_H": 0.35,
-    "tobillo_ancho_H": 0.20,
+    "tobillo_ancho_H": 0.2,
     "pie_longitud_H": 0.42,
-    "pie_ancho_H": 0.40
+    "pie_ancho_H": 0.4
   },
   "torso_pelvis": {
     "hombros_ancho_H": 1.38,
@@ -55,7 +56,7 @@
     "pelvis_alto_H": 0.38
   },
   "cabeza_rostro": {
-    "cabeza_con_cabello_ancho_H": 1.20,
+    "cabeza_con_cabello_ancho_H": 1.2,
     "rostro_ancho_H": 0.76,
     "rostro_alto_visible_H": 0.73,
     "separacion_ojos_H": 0.18,
@@ -68,21 +69,66 @@
   "puntos_esqueleto_normalizados": {
     "unidad": "100 unidades = 1 H",
     "origen": "centro del eje de la cabeza; Y aumenta hacia abajo",
-    "centro_cabeza": [0, 50],
-    "cuello": [0, 100],
-    "hombro_izquierdo": [-69, 115],
-    "hombro_derecho": [69, 115],
-    "codo_izquierdo": [-85, 185],
-    "codo_derecho": [85, 185],
-    "muneca_izquierda": [-82, 250],
-    "muneca_derecha": [82, 250],
-    "centro_pelvis": [0, 285],
-    "cadera_izquierda": [-48, 285],
-    "cadera_derecha": [48, 285],
-    "rodilla_izquierda": [-37, 380],
-    "rodilla_derecha": [37, 380],
-    "tobillo_izquierdo": [-35, 465],
-    "tobillo_derecho": [35, 465]
+    "centro_cabeza": [
+      0,
+      50
+    ],
+    "cuello": [
+      0,
+      100
+    ],
+    "hombro_izquierdo": [
+      -69,
+      115
+    ],
+    "hombro_derecho": [
+      69,
+      115
+    ],
+    "codo_izquierdo": [
+      -85,
+      185
+    ],
+    "codo_derecho": [
+      85,
+      185
+    ],
+    "muneca_izquierda": [
+      -82,
+      250
+    ],
+    "muneca_derecha": [
+      82,
+      250
+    ],
+    "centro_pelvis": [
+      0,
+      285
+    ],
+    "cadera_izquierda": [
+      -48,
+      285
+    ],
+    "cadera_derecha": [
+      48,
+      285
+    ],
+    "rodilla_izquierda": [
+      -37,
+      380
+    ],
+    "rodilla_derecha": [
+      37,
+      380
+    ],
+    "tobillo_izquierdo": [
+      -35,
+      465
+    ],
+    "tobillo_derecho": [
+      35,
+      465
+    ]
   },
   "apariencia": {
     "estilo": "ilustración cartoon 2D detallada, vectorial, sombreado suave",
@@ -94,11 +140,36 @@
   },
   "rig": {
     "tipo": "esqueleto jerárquico 2D",
-    "articulaciones": ["cuello", "hombros", "codos", "muñecas", "caderas", "rodillas", "tobillos"],
+    "articulaciones": [
+      "cuello",
+      "hombros",
+      "codos",
+      "muñecas",
+      "caderas",
+      "rodillas",
+      "tobillos"
+    ],
     "deformacion": "malla suave o segmentos articulados con solapamiento",
     "piel_debajo_de_ropa": true,
     "ropa_dinamica": true,
     "movimiento_secundario_cabello": true,
-    "capas_independientes": ["cabello_trasero", "cabeza", "rostro", "ojos", "cejas", "boca", "cabello_frontal", "torso", "camiseta", "chaqueta", "brazos", "manos", "pelvis", "muslos", "pantorrillas", "zapatos"]
+    "capas_independientes": [
+      "cabello_trasero",
+      "cabeza",
+      "rostro",
+      "ojos",
+      "cejas",
+      "boca",
+      "cabello_frontal",
+      "torso",
+      "camiseta",
+      "chaqueta",
+      "brazos",
+      "manos",
+      "pelvis",
+      "muslos",
+      "pantorrillas",
+      "zapatos"
+    ]
   }
 }

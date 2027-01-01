@@ -6,14 +6,18 @@
 // la cabeza, Y hacia abajo. Aquí 1 H = 270 px y el origen se coloca en
 // (540, 300) del lienzo 1080×1920.
 //
-// Nota de fidelidad: la ficha declara altura total 4.45 H, pero sus
-// pivotes llegan al tobillo en y=465 (4.65 H) y el calzado suma
-// 0.30 H, total ≈4.95 H. Se priorizaron los pivotes y anchos de la
-// ficha tal cual; la altura resultante es ≈4.95 H.
+// Corrección MotorSVG 2.0 (2027-01-01): la ficha declaraba altura
+// total 4.45 H, inconsistente con sus pivotes (tobillo en y=465,
+// 4.65 H) más el calzado (0.30 H). La altura total geométrica es
+// 4.95 H; se corrigió en especificacion.json, aquí y en las pruebas.
+// Pivotes y anchos no cambian.
 import {
   V, clamp, smoothstep, easeInOut, Skeleton, solveTwoBoneIK,
-  buildStripMesh, skinMesh, totalAngle,
+  buildStripMesh, totalAngle, ANATOMICAL_LIMITS,
 } from './engine.js';
+import {
+  skinMeshAdvanced, assignRigidity, smoothWeights,
+} from './advanced-deformation.js';
 import { Garment, garmentDrawList } from './clothing.js';
 import { SecondaryChain, ribbonPolygon } from './physics.js';
 import { gaitState, shoeDrawList } from './footwear.js';
@@ -24,7 +28,8 @@ export const W = 1080, H = 1920, FPS = 30, DURATION = 12;
 export const FICHA = {
   Hpx: 270,
   origen: [540, 300],
-  alturaTotalDeclaradaH: 4.45,
+  alturaTotalH: 4.95,
+  alturaTotalDeclaradaOriginalH: 4.45,
   anchosH: {
     cabello: 1.20, rostro: 0.76, hombros: 1.38, pecho: 1.15,
     cintura: 0.92, caderas: 1.13,
@@ -87,19 +92,21 @@ const ang = (a, b) => Math.atan2(P[b][1] - P[a][1], P[b][0] - P[a][0]);
 
 function buildSkeleton() {
   const sk = new Skeleton();
-  sk.add('pelvis', null, P.pelvis, len('pelvis', 'cintura'), { bindAngle: ang('pelvis', 'cintura') });
-  sk.add('spine', 'pelvis', P.cintura, len('cintura', 'pecho'), { bindAngle: ang('cintura', 'pecho') });
-  sk.add('chest', 'spine', P.pecho, len('pecho', 'neck'), { bindAngle: ang('pecho', 'neck') });
-  sk.add('neck', 'chest', P.neck, len('neck', 'head'), { bindAngle: ang('neck', 'head') });
-  sk.add('head', 'neck', P.head, 0);
-  sk.add('shN', 'chest', P.shN, len('shN', 'elN'), { bindAngle: ang('shN', 'elN') });
-  sk.add('elN', 'shN', P.elN, len('elN', 'wrN'), { bindAngle: ang('elN', 'wrN'), minAngle: -2.7, maxAngle: 2.7 });
-  sk.add('shF', 'chest', P.shF, len('shF', 'elF'), { bindAngle: ang('shF', 'elF') });
-  sk.add('elF', 'shF', P.elF, len('elF', 'wrF'), { bindAngle: ang('elF', 'wrF') });
-  sk.add('hipN', 'pelvis', P.hipN, len('hipN', 'kneeN'), { bindAngle: ang('hipN', 'kneeN') });
-  sk.add('kneeN', 'hipN', P.kneeN, len('kneeN', 'ankN'), { bindAngle: ang('kneeN', 'ankN'), minAngle: -2.4, maxAngle: 2.4 });
-  sk.add('hipF', 'pelvis', P.hipF, len('hipF', 'kneeF'), { bindAngle: ang('hipF', 'kneeF') });
-  sk.add('kneeF', 'hipF', P.kneeF, len('kneeF', 'ankF'), { bindAngle: ang('kneeF', 'ankF') });
+  // Límites anatómicos (MotorSVG 2.0): rangos de dibujo tradicional
+  // por articulación; la IK los respeta vía minAngle/maxAngle.
+  sk.add('pelvis', null, P.pelvis, len('pelvis', 'cintura'), { bindAngle: ang('pelvis', 'cintura'), minAngle: -0.35, maxAngle: 0.35 });
+  sk.add('spine', 'pelvis', P.cintura, len('cintura', 'pecho'), { bindAngle: ang('cintura', 'pecho'), minAngle: -0.3, maxAngle: 0.3 });
+  sk.add('chest', 'spine', P.pecho, len('pecho', 'neck'), { bindAngle: ang('pecho', 'neck'), minAngle: -0.45, maxAngle: 0.45 });
+  sk.add('neck', 'chest', P.neck, len('neck', 'head'), { bindAngle: ang('neck', 'head'), minAngle: -0.4, maxAngle: 0.4 });
+  sk.add('head', 'neck', P.head, 0, { minAngle: -0.65, maxAngle: 0.65 });
+  sk.add('shN', 'chest', P.shN, len('shN', 'elN'), { bindAngle: ang('shN', 'elN'), minAngle: ANATOMICAL_LIMITS.hombro.rootRange[0], maxAngle: ANATOMICAL_LIMITS.hombro.rootRange[1] });
+  sk.add('elN', 'shN', P.elN, len('elN', 'wrN'), { bindAngle: ang('elN', 'wrN'), minAngle: -2.85, maxAngle: 0.15 });
+  sk.add('shF', 'chest', P.shF, len('shF', 'elF'), { bindAngle: ang('shF', 'elF'), minAngle: -0.85, maxAngle: 2.95 });
+  sk.add('elF', 'shF', P.elF, len('elF', 'wrF'), { bindAngle: ang('elF', 'wrF'), minAngle: -0.15, maxAngle: 2.85 });
+  sk.add('hipN', 'pelvis', P.hipN, len('hipN', 'kneeN'), { bindAngle: ang('hipN', 'kneeN'), minAngle: ANATOMICAL_LIMITS.cadera.rootRange[0], maxAngle: ANATOMICAL_LIMITS.cadera.rootRange[1] });
+  sk.add('kneeN', 'hipN', P.kneeN, len('kneeN', 'ankN'), { bindAngle: ang('kneeN', 'ankN'), minAngle: -0.05, maxAngle: 2.45 });
+  sk.add('hipF', 'pelvis', P.hipF, len('hipF', 'kneeF'), { bindAngle: ang('hipF', 'kneeF'), minAngle: ANATOMICAL_LIMITS.cadera.rootRange[0], maxAngle: ANATOMICAL_LIMITS.cadera.rootRange[1] });
+  sk.add('kneeF', 'hipF', P.kneeF, len('kneeF', 'ankF'), { bindAngle: ang('kneeF', 'ankF'), minAngle: -0.05, maxAngle: 2.45 });
   return sk;
 }
 
@@ -268,6 +275,29 @@ function buildMeshes(sk) {
   blendShoulder(body.armF, b('chest'), b('shF'), 0.4);
   blendShoulder(chaqueta.part('mangaN').mesh, b('chest'), b('shN'), 0.5);
   blendShoulder(chaqueta.part('mangaF').mesh, b('chest'), b('shF'), 0.5);
+  // MotorSVG 2.0 Fase 1: zonas rígidas/blandas + suavizado de pesos.
+  // Pecho rígido; pliegues de codo/rodilla blandos; el resto medio.
+  assignRigidity(body.torso, [
+    { from: 0, to: 0.3, rigidity: 0.45 },
+    { from: 0.55, to: 1, rigidity: 0.85 },
+  ]);
+  for (const arm of [body.armN, body.armF]) {
+    assignRigidity(arm, [
+      { from: 0, to: 0.18, rigidity: 0.55 },
+      { from: 0.38, to: 0.62, rigidity: 0.05 },
+      { from: 0.9, to: 1, rigidity: 0.6 },
+    ]);
+  }
+  for (const leg of [body.legN, body.legF]) {
+    assignRigidity(leg, [
+      { from: 0, to: 0.16, rigidity: 0.5 },
+      { from: 0.42, to: 0.62, rigidity: 0.05 },
+      { from: 0.92, to: 1, rigidity: 0.65 },
+    ]);
+  }
+  for (const mesh of [body.torso, body.armN, body.armF, body.legN, body.legF]) {
+    smoothWeights(mesh, { iterations: 2, factor: 0.35 });
+  }
   return { body, chaqueta, pantalones };
 }
 
@@ -317,7 +347,7 @@ export function poseAt(t) {
     pt([128, 62])[1] + Math.cos(t * Math.PI * 3.0) * 22];
   const restTarget = pt([88, 258]);
   const armTarget = V.lerp(restTarget, waveTarget, easeInOut(waveAmt));
-  const armFlex = solveTwoBoneIK(b('shN'), b('elN'), P.wrN, armTarget, -1);
+  const armFlex = solveTwoBoneIK(b('shN'), b('elN'), P.wrN, armTarget, -1, ANATOMICAL_LIMITS.codo);
 
   // Fase 5: marcha con contacto. Ciclo de 1.15 s por pie, desfasados
   // medio ciclo. En apoyo el tobillo retrocede a velocidad constante
@@ -335,8 +365,8 @@ export function poseAt(t) {
     easeInOut(legDemo));
   const footN = footTarget(P.ankN, gaitN);
   const footF = footTarget(P.ankF, gaitF);
-  const legFlex = solveTwoBoneIK(b('hipN'), b('kneeN'), P.ankN, footN, 1);
-  const legFlexF = solveTwoBoneIK(b('hipF'), b('kneeF'), P.ankF, footF, 1);
+  const legFlex = solveTwoBoneIK(b('hipN'), b('kneeN'), P.ankN, footN, 1, ANATOMICAL_LIMITS.rodilla);
+  const legFlexF = solveTwoBoneIK(b('hipF'), b('kneeF'), P.ankF, footF, 1, ANATOMICAL_LIMITS.rodilla);
   b('shF').setAngle(-0.04 + Math.sin(t * 2.1) * 0.025 - legDemo * stepN * 0.34);
   b('elF').setAngle(0.10 + legDemo * 0.22);
 
@@ -483,8 +513,10 @@ export function frameDrawList(t) {
       fill: col });
   }
 
+  // Piel con correctivos anatómicos (MotorSVG 2.0 Fase 1).
   const pushMesh = (mesh, flexInfo) => {
-    for (const d of skinMesh(mesh, flexInfo)) draw.push({ ...d, pts: shift(d.pts) });
+    const { draw: dlist } = skinMeshAdvanced(mesh, flexInfo, { preserveVolume: 0.75 });
+    for (const d of dlist) draw.push({ ...d, pts: shift(d.pts) });
   };
   const pushGarment = (garment, flexByPart, partIds) => {
     for (const id of partIds) {
@@ -494,17 +526,23 @@ export function frameDrawList(t) {
       }
     }
   };
-  const legFlexN = [{ sJoint: legSJoint, flex: legFlex, innerSign: 1 },
-    { sJoint: 0.1, flex: legDemo * stepN * 0.9, innerSign: -1 }];
-  const legFlexFInfo = [{ sJoint: legSJoint, flex: legFlexF, innerSign: 1 },
-    { sJoint: 0.1, flex: legDemo * stepF * 0.9, innerSign: -1 }];
+  const legFlexN = [
+    { sJoint: legSJoint, flex: legFlex, innerSign: 1, type: 'rodilla' },
+    { sJoint: 0.1, flex: legDemo * stepN * 0.9, innerSign: -1, type: 'cadera' }];
+  const legFlexFInfo = [
+    { sJoint: legSJoint, flex: legFlexF, innerSign: 1, type: 'rodilla' },
+    { sJoint: 0.1, flex: legDemo * stepF * 0.9, innerSign: -1, type: 'cadera' }];
+  const armFlexInfo = [
+    { sJoint: armSJoint, flex: armFlex, innerSign: -1, type: 'codo' },
+    { sJoint: 0.1, flex: clamp(Math.abs(totalAngle(b('shN'))), 0, 1.8),
+      innerSign: -1, type: 'hombro' }];
   const shoulderFlex = clamp(Math.abs(totalAngle(b('shN'))), 0, 1.6);
 
   // Lejos -> cerca: pierna izq, brazo izq, torso, pierna der, chaqueta…
-  pushMesh(meshes.body.legF, []);
+  pushMesh(meshes.body.legF, legFlexFInfo);
   pushGarment(meshes.pantalones, { piernaF: legFlexFInfo }, ['piernaF']);
   draw.push(...shoe(b('kneeF'), P.ankF, gaitF, true, bobY, hop));
-  pushMesh(meshes.body.armF, []);
+  pushMesh(meshes.body.armF, [{ sJoint: armSJoint, flex: b('elF').angle, innerSign: 1, type: 'codo' }]);
   pushGarment(meshes.chaqueta,
     { mangaF: [{ sJoint: 0.55, flex: 0.3 + legDemo * 0.6, innerSign: 1 }] }, ['mangaF']);
   pushMesh(meshes.body.torso, []);
@@ -519,7 +557,7 @@ export function frameDrawList(t) {
       [P.pelvis[0] - hipHalf * 0.94, pt([0, 312])[1]],
     ].map((p) => pelvisT.apply(p)))),
     fill: JEANS_D });
-  pushMesh(meshes.body.legN, [{ sJoint: legSJoint, flex: legFlex, innerSign: 1 }]);
+  pushMesh(meshes.body.legN, legFlexN);
   pushGarment(meshes.pantalones, { piernaN: legFlexN }, ['piernaN']);
   draw.push(...shoe(b('kneeN'), P.ankN, gaitN, false, bobY, hop));
 
@@ -557,7 +595,7 @@ export function frameDrawList(t) {
 
   const shoulderN = b('shN').jointPos();
   draw.push({ type: 'circle', c: [shoulderN[0] - 6, shoulderN[1] + 8 + bobY], r: 44, fill: DENIM });
-  pushMesh(meshes.body.armN, [{ sJoint: armSJoint, flex: armFlex, innerSign: -1 }]);
+  pushMesh(meshes.body.armN, armFlexInfo);
   pushGarment(meshes.chaqueta,
     { mangaN: [{ sJoint: armSJoint, flex: armFlex, innerSign: -1 },
       { sJoint: 0.12, flex: shoulderFlex, innerSign: -1 }] }, ['mangaN']);
@@ -665,6 +703,43 @@ export function frameDrawList(t) {
     }
   }
 
+  // Panel de pesos/correctivos (MotorSVG 2.0): brazo al saludar,
+  // pierna al caminar. Vértices coloreados por hueso dominante;
+  // blanco = zona rígida. Se juzga el mapa de pesos suavizado.
+  const weightsPanel = (mesh, flexInfo, title, alpha) => {
+    if (alpha < 0.03) return;
+    const px = 36, py = 930, pw = 368, ph = 368;
+    draw.push({ type: 'poly', pts: roundedRect(px, py, pw, ph, 36),
+      fill: [40, 44, 60, 238 * alpha] });
+    draw.push({ type: 'text', x: px + pw / 2, y: py + 52, str: title,
+      size: 27, fill: [252, 246, 230, 255 * alpha], align: 'center', bold: true });
+    const { draw: overlay } = skinMeshAdvanced(mesh, flexInfo,
+      { preserveVolume: 0.75, overlay: true });
+    const all = overlay.flatMap((d) => d.pts || [d.c]);
+    const xs = all.map((q) => q[0]), ys = all.map((q) => q[1] + bobY);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const k = Math.min((pw - 56) / Math.max(1, maxX - minX),
+      (ph - 110) / Math.max(1, maxY - minY));
+    const ox = px + pw / 2 - ((minX + maxX) / 2) * k;
+    const oy = py + 74 + (ph - 110) / 2 - ((minY + maxY) / 2) * k;
+    const map = (q) => [q[0] * k + ox, (q[1] + bobY) * k + oy];
+    for (const d of overlay) {
+      if (d.type === 'poly') {
+        draw.push({ type: 'poly', pts: d.pts.map(map),
+          fill: [90, 100, 130, 120 * alpha] });
+      } else if (d.type === 'circle') {
+        draw.push({ type: 'circle', c: map(d.c), r: Math.max(3, d.r * k * 1.6),
+          fill: [...d.fill.slice(0, 3), 235 * alpha] });
+      }
+    }
+    draw.push({ type: 'text', x: px + pw / 2, y: py + ph - 22,
+      str: 'color = hueso · blanco = rígido', size: 21,
+      fill: [210, 216, 235, 255 * alpha], align: 'center' });
+  };
+  weightsPanel(meshes.body.armN, armFlexInfo, 'Pesos · hombro y codo', waveAmt);
+  weightsPanel(meshes.body.legN, legFlexN, 'Pesos · cadera y rodilla', legDemo);
+
   // Acercamiento lateral del tenis cercano durante la caminata:
   // se juzgan suela, talón y punta en grande, con el estado actual.
   if (legDemo > 0.03) {
@@ -693,15 +768,15 @@ export function frameDrawList(t) {
   }
 
   // Textos
-  draw.push({ type: 'text', x: W / 2, y: 112, str: 'Chica joven · ficha antropométrica',
-    size: 46, fill: [74, 52, 24, 255], align: 'center', bold: true });
+  draw.push({ type: 'text', x: W / 2, y: 112, str: 'MotorSVG 2.0 · piel y correctivos',
+    size: 44, fill: [74, 52, 24, 255], align: 'center', bold: true });
   draw.push({ type: 'text', x: W / 2, y: 164, str: 'Motor 2D articulado con SVG',
     size: 32, fill: [120, 88, 36, 255], align: 'center' });
   const labels = [
     { from: 0, to: 0.75, title: 'Reposo según la ficha', sub: 'pivotes y anchos en unidades H' },
-    { from: 0.75, to: 3.7, title: 'Saludo', sub: 'hombro y codo por IK, cabello con física' },
+    { from: 0.75, to: 3.7, title: 'Saludo · correctivos 2.0', sub: 'compresión interior · estiramiento exterior' },
     { from: 3.7, to: 5.2, title: 'Salto con giro', sub: 'inercia en el cabello largo' },
-    { from: 5.2, to: 10.0, title: 'Caminata · Fase 5 calzado', sub: 'apoyo, talón y punta sin deslizamiento' },
+    { from: 5.2, to: 10.0, title: 'Caminata · cadera y rodilla', sub: 'correctivos y volumen conservado' },
     { from: 10.0, to: 12.01, title: 'Cierre feliz', sub: 'se asienta sin oscilación infinita' },
   ];
   for (const L of labels) {
@@ -754,4 +829,10 @@ export function medidasReposo() {
     tobilloYH: FICHA.pivotes.tobilloDer[1] / 100,
     alturaConCalzadoH: FICHA.pivotes.tobilloDer[1] / 100 + FICHA.anchosH.calzadoAlto,
   };
+}
+
+// Mallas en reposo para pruebas de pesos/correctivos.
+export function meshesEnReposo() {
+  const sk = buildSkeleton();
+  return { sk, ...buildMeshes(sk) };
 }
