@@ -37,7 +37,7 @@ PNG/vídeo.
 
 ## Qué ya funciona bien
 
-Verificado por la suite de pruebas (`tools/test-*.mjs`, 16 suites):
+Verificado por la suite de pruebas (`tools/test-*.mjs`, 17 suites):
 
 - IK exacta en casos conocidos y frenada por límites anatómicos.
 - Deformación de piel y ropa continua, sin cruces ni saltos, con
@@ -70,7 +70,8 @@ Verificado por la suite de pruebas (`tools/test-*.mjs`, 16 suites):
   cápsulas/segmentos para cabello y ropa; no hay tela 3D ni
   autocolisión entre mechones o prendas.
 - **Exportación casera**: la ruta lista de dibujo → PNG → MP4
-  funciona y es determinista, pero no hay exportador formal de
+  funciona, es determinista y rasteriza en paralelo por fotogramas
+  con fallback secuencial, pero no hay exportador formal de
   secuencias ni optimización de SVG.
 
 ## Cómo correrlo
@@ -84,7 +85,7 @@ for t in tools/test-*.mjs; do node "$t" || break; done
 
 # Demostración de la sala 2.5D con colisiones (frames.json)
 node tools/render-sala-modelo2.mjs /tmp/sala
-python3 tools/raster.py /tmp/sala/frames.json /tmp/sala-png
+python3 tools/raster.py /tmp/sala/frames.json /tmp/sala-png  # --workers N, --ss 2
 ffmpeg -framerate 30 -i /tmp/sala-png/frame-%04d.png -f lavfi \
   -i anullsrc=channel_layout=stereo:sample_rate=44100 -shortest \
   -c:v libx264 -pix_fmt yuv420p -r 30 -c:a aac -movflags +faststart \
