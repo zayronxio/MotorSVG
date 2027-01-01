@@ -44,9 +44,24 @@ demostración visual verificable.
   y mano más pegada a la muñeca. Demo
   `motor-animacion-2d-fase-4-fisica.mp4` (saludo, salto con giro,
   caminata, asentamiento).
-- **Fases 5-8: no hechas.** Calzado, animaciones de alto nivel,
-  herramientas de configuración y exportación formal quedan
-  pendientes, en ese orden.
+- **Fase 5 — Calzado: hecha en prototipo.** Footwear Engine separado
+  (`src/footwear.js`): zapato independiente por partes (suela trasera
+  y suela de punta articuladas en la articulación
+  metatarsofalángica, talón, punta, parte superior, franja y
+  cordones) aplicado a los tenis blancos con verde de la chica joven
+  (alto 0.30 H de la ficha). Ciclo de marcha con los tres estados en
+  orden —apoyo completo con suela plana, elevación del talón
+  rotando sobre la punta plantada y flexión de la punta con el
+  segmento delantero plano en el suelo durante el despegue— y
+  control de contacto: en apoyo el pie retrocede a velocidad
+  constante, la misma a la que se mueven las marcas del suelo, sin
+  deslizamiento visual. Demo
+  `motor-animacion-2d-fase-5-calzado.mp4` (caminata con
+  acercamiento lateral del tenis y estado en pantalla). No subida a
+  GitHub por instrucción de Adolfo.
+- **Fases 6-8: no hechas.** Animaciones de alto nivel, herramientas
+  de configuración y exportación formal quedan pendientes, en ese
+  orden.
 
 ## Decisión SVG / Canvas / WebGL
 
@@ -69,6 +84,7 @@ demostración visual verificable.
 | Skin Engine | prototipo | `src/engine.js` (`buildStripMesh`, `skinMesh`, `dqBlend`) |
 | Clothing Engine | prototipo | `src/clothing.js` (`Garment`, `deformGarmentPart`, zonas con stiffness/wrinkle) |
 | Physics Engine | prototipo | `src/physics.js` (`SecondaryChain` Verlet, paso fijo, colisores) |
+| Footwear Engine | prototipo | `src/footwear.js` (`gaitState`, `shoeDrawList`, contacto sin deslizamiento) |
 | Animation Engine | pendiente (Fase 6) | la pose es función del tiempo escrita a mano en `src/demo.js`, aún no acciones de alto nivel |
 
 ## Determinismo
@@ -85,6 +101,7 @@ reloj de pantalla (30 fps en la demo).
 node tools/test-engine.mjs        # DQ e IK exactos en casos conocidos
 node tools/test-clothing.mjs      # zonas, recuperación, arrugas, determinismo
 node tools/test-physics.mjs       # inercia, asentamiento, colisión, determinismo
+node tools/test-footwear.mjs      # estados del calzado, contacto, sin deslizamiento
 node tools/render.mjs /tmp/salida # frames.json + SVG de ejemplo
 python3 tools/raster.py /tmp/salida/frames.json /tmp/png
 ffmpeg -framerate 30 -i /tmp/png/frame-%04d.png -f lavfi \
@@ -105,8 +122,9 @@ ffmpeg -framerate 30 -i /tmp/png/frame-%04d.png -f lavfi \
 4. Física secundaria: mangas, cabello y faldones reaccionan con
    inercia determinista. ✔ en la demo de Fase 4 (salto con giro y
    caminata; se asientan al final sin temblor).
-5. Calzado: suela flexiona en caminata sin deslizamiento. Pendiente
-   (la demo solo insinúa flexión de punta).
+5. Calzado: suela flexiona en caminata sin deslizamiento. ✔ en la
+   demo de Fase 5 (tres estados con acercamiento lateral; marcas del
+   suelo a la velocidad del pie en apoyo).
 6. Animaciones: caminar/saludar/expresar por instrucción de código.
    Pendiente (saludo y expresión están, pero escritos a mano).
 7. Herramientas: editor de huesos/pesos y formato JSON de personaje.
@@ -148,3 +166,46 @@ render y temporales. Requisitos para correrlo: Node (motor y
 pruebas) y, solo para rasterizar el vídeo, Python 3 con Pillow y
 ffmpeg. Las pruebas y la demo se corren con los comandos de la
 sección Pruebas.
+
+## Referencia Pose Animator (TensorFlow, 2020)
+
+Evaluado a petición de Adolfo:
+https://blog.tensorflow.org/2020/05/pose-animator-open-source-tool-to-bring-svg-characters-to-life.html
+
+Pose Animator deforma un SVG con Linear Blend Skinning a partir de
+keypoints PoseNet/FaceMesh. Nuestro Dual Quaternion ya supera su LBS
+en conservación de volumen: no se retrocede a LBS. Ideas replicables
+incorporadas en `src/pose-animator.js` (utilidades puras, con
+pruebas en `tools/test-pose-animator.mjs`):
+
+1. Deformación de curvas Bézier cúbicas reales con pesos separados
+   para punto ancla y manejadores, conservando colinealidad cuando
+   los tres puntos están alineados en reposo.
+2. Pesos automáticos por distancia inversa al hueso, normalizados.
+3. Esqueleto embebido en el propio SVG: grupo `skeleton` con anclas
+   nombradas por articulación (ejemplo de la chica joven en
+   `personajes/chica-joven/esqueleto.svg`, pivotes de su ficha).
+4. Suavizado por confianza y ocultamiento de paths con baja
+   confianza, listo si entra mocap; sin mocap no se usa.
+5. Entrada opcional de keypoints tipo PoseNet/FaceMesh como fuente
+   de objetivos de pose, mezclable con la animación por código.
+
+Propuesto, aún no hecho: rig facial denso tipo FaceMesh reducido
+para expresiones (hoy el rostro se anima con parámetros: ojos,
+cejas, boca, rubor) y usar los pesos automáticos + Bézier para
+importar un SVG ilustrado real en vez de mallas por tiras, que es
+la ruta que atacaría la fidelidad a la referencia.
+
+## Personaje chica joven (ficha antropométrica)
+
+`src/personaje-chica.js` reconstruye la chica de la hoja de
+referencia desde la ficha de Adolfo
+(`personajes/chica-joven/ficha_chica_svg/especificacion.json`):
+pivotes normalizados (100 = 1 H, 1 H = 270 px), anchos de hombros
+1.38 H, cintura 0.92 H, caderas 1.13 H, rostro 0.76 H, ojos
+0.17×0.12 H, boca 0.25 H; chaqueta de mezclilla, camiseta blanca,
+pantalón azul, tenis blancos con verde, cabello largo con física
+secundaria. Prueba de proporciones: `tools/test-chica.mjs`;
+render: `tools/render-chica.mjs`. Nota: la ficha declara altura
+total 4.45 H pero sus pivotes llegan al tobillo en 4.65 H
+(≈4.95 H con calzado); se priorizaron pivotes y anchos tal cual.
