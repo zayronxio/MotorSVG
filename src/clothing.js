@@ -17,6 +17,30 @@ export function zoneAt(zones, s) {
   return zones[zones.length - 1];
 }
 
+// Pliegues direccionales (issue #10.3): en vez de una onda uniforme
+// a lo largo de s (efecto acordeón), las crestas irradian desde el
+// punto de tensión de la articulación (axila, codo, cadera): la fase
+// depende del ángulo alrededor de ese punto y de la distancia a él,
+// así los pliegues apuntan hacia donde la tela tira. flexInfo puede
+// declarar tensionPoint en coordenadas de reposo; si no, es el borde
+// interior de la articulación.
+export function tensionFocus(mesh, { sJoint, innerSign, tensionPoint }) {
+  if (tensionPoint) return tensionPoint;
+  const ring = mesh.rings[nearestRing(mesh, sJoint)];
+  const C = mesh.cols.length;
+  const edge = mesh.vertices[mesh.rings.indexOf(ring) * C + (innerSign < 0 ? 0 : C - 1)];
+  return edge ? edge.bind : ring.center;
+}
+export function directionalFold(mesh, vertex, flexItem) {
+  const focus = tensionFocus(mesh, flexItem);
+  const dx = vertex.bind[0] - focus[0], dy = vertex.bind[1] - focus[1];
+  const dist = Math.hypot(dx, dy);
+  const angle = Math.atan2(dy, dx);
+  // k entero: continuo en el corte de atan2. La distancia añade la
+  // ondulación a lo largo de cada cresta radial.
+  return Math.sin(angle * 7 + dist * 0.05);
+}
+
 export class Garment {
   // parts: [{ id, mesh, zones, foldColor }]
   constructor(id, parts) {
@@ -62,7 +86,7 @@ export function deformGarmentPart(part, flexInfo = [], opts = {}) {
     let widthScale = 1;
     let ripple = 0;      // desplazamiento normal de arruga (px en reposo)
     let bunch = 0;       // acortamiento longitudinal junto a la articulación
-    for (const { sJoint, flex, innerSign } of flexInfo) {
+    for (const { sJoint, flex, innerSign, tensionPoint } of flexInfo) {
       const amount = smoothstep(0, 1.35, Math.abs(flex)); // issue #6
       if (amount === 0) continue;
       const d = (v.sGlobal - sJoint) / 0.14;
@@ -80,8 +104,8 @@ export function deformGarmentPart(part, flexInfo = [], opts = {}) {
       const sideFactor = Math.sign(v.side) === innerSign ? 1 : 0.45;
       // Ripple modula el contorno: signo por lado (expande/contrae),
       // no desplaza la sección en bloque; frecuencia sin aliasing.
-      ripple += Math.sin((v.sGlobal - sJoint) * 70) * 7.5
-        * zone.wrinkle * amount * gauss * sideFactor * v.side;
+      ripple += directionalFold(mesh, v, { sJoint, innerSign, tensionPoint })
+        * 7.5 * zone.wrinkle * amount * gauss * sideFactor * v.side;
       // La tela se recoge hacia la articulación por dentro (pliegue).
       // Recogido continuo en sJoint (tanh, no Math.sign).
       bunch += -Math.tanh((v.sGlobal - sJoint) / 0.07) * 10
@@ -151,12 +175,15 @@ export function deformGarmentPart(part, flexInfo = [], opts = {}) {
     // Sombreado de arruga: oscurece los valles de la ondulación.
     let shadeF = 1;
     const zone = zoneAt(zones, sAvg);
-    for (const { sJoint, flex } of flexInfo) {
+    const bindAvg = [0, 0];
+    for (const i of q) { bindAvg[0] += mesh.vertices[i].bind[0] / 4; bindAvg[1] += mesh.vertices[i].bind[1] / 4; }
+    for (const item of flexInfo) {
+      const { sJoint, flex } = item;
       const amount = smoothstep(0, 1.35, Math.abs(flex)); // issue #6
       const d = (sAvg - sJoint) / 0.14;
       const gauss = Math.exp(-d * d);
       shadeF -= 0.16 * zone.wrinkle * amount * gauss
-        * (0.5 + 0.5 * Math.sin((sAvg - sJoint) * 70 + Math.PI / 2));
+        * (0.5 + 0.5 * directionalFold(mesh, { bind: bindAvg }, item));
     }
     col[0] *= shadeF; col[1] *= shadeF; col[2] *= shadeF;
     if (overlay > 0 && zone.color) {
@@ -185,7 +212,11 @@ export function deformGarmentPart(part, flexInfo = [], opts = {}) {
       const inner = innerSign < 0 ? row[0] : row[C - 1];
       const mid = row[Math.floor(C / 2)];
       const end = V.lerp(inner, mid, 0.9);
-      const sag = V.mul(V.sub(mid, inner), 0.12);
+      // Convergencia hacia el punto de tensión: el extremo interior
+      // se acerca longitudinalmente a la articulación (abanico).
+      const jointRing = nearestRing(mesh, sJoint);
+      const jointMid = deformed[jointRing * C + Math.floor(C / 2)];
+      const sag = V.mul(V.sub(jointMid, inner), 0.10);
       draw.push({
         type: 'line',
         pts: [inner, V.add(V.lerp(inner, mid, 0.55), sag), end],

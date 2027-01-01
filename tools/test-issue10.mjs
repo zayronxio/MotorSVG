@@ -1,6 +1,6 @@
 // Issue #10: mejoras visuales y anatómicas en piel y ropa, por partes.
 import { Skeleton, buildStripMesh, V } from '../src/engine.js';
-import { deformGarmentPart, garmentMarginFloor } from '../src/clothing.js';
+import { deformGarmentPart, garmentMarginFloor, directionalFold, tensionFocus } from '../src/clothing.js';
 import { correctiveLocal, CORRECTIVE_PRESETS } from '../src/advanced-deformation.js';
 let fail = 0;
 const check = (name, cond) => { console.log(cond ? 'OK  ' : 'FAIL', name); if (!cond) fail++; };
@@ -44,5 +44,23 @@ check('issue10.1 sin innerHalfAt no hay piso', garmentMarginFloor(sleevePart(fal
   check('issue10.2 bulto proximal mayor que distal', proxOut > distOut + 0.03);
   check('issue10.2 presets con falloff asimétrico', Object.values(CORRECTIVE_PRESETS).every(p => p.falloffProximal > p.falloffDistal));
   check('issue10.2 en la junta el efecto se conserva', correctiveLocal({ sGlobal: 0.5, side: -1 }, info).widthScale < 0.85);
+}
+// 3. Pliegues direccionales hacia el punto de tensión.
+{
+  const part = sleevePart(false);
+  const item = { sJoint: 0.5, flex: -2.0, innerSign: -1 };
+  const focus = tensionFocus(part.mesh, item);
+  check('issue10.3 foco en el borde interior de la junta', Math.abs(focus[0]) > 20 && Math.abs(focus[1] - 100) < 15);
+  // Misma s, distinto lado: la fase radial difiere (no es onda en s).
+  const vs = part.mesh.vertices.filter(v => Math.abs(v.sGlobal - 0.42) < 0.02);
+  const vals = vs.map(v => directionalFold(part.mesh, v, item));
+  check('issue10.3 pliegue varía a través del ancho', Math.max(...vals) - Math.min(...vals) > 0.5);
+  // Continuidad: vértices vecinos no saltan de cresta a valle.
+  let maxJump = 0;
+  const edge = part.mesh.vertices.filter(v => v.side === -1);
+  for (let i = 1; i < edge.length; i++) maxJump = Math.max(maxJump, Math.abs(directionalFold(part.mesh, edge[i], item) - directionalFold(part.mesh, edge[i-1], item)));
+  check('issue10.3 pliegue continuo entre anillos', maxJump < 1.2);
+  const { draw } = deformGarmentPart(part, [item]);
+  check('issue10.3 líneas de pliegue presentes', draw.some(d => d.type === 'line' && d.stroke[3] > 20));
 }
 process.exit(fail ? 1 : 0);
