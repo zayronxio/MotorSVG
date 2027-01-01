@@ -103,6 +103,11 @@ check('issue10.1 sin innerHalfAt no hay piso', garmentMarginFloor(sleevePart(fal
   const midStraight = V.lerp(a, b, 0.5);
   const deviation = Math.max(...pts.map(p => V.len(V.sub(p, midStraight))));
   check('issue10.5 el contorno se curva, no es la cuerda', deviation > 0.5);
+  {
+    const area2 = (poly) => Math.abs(poly.reduce((acc,p,i)=>{const q=poly[(i+1)%poly.length];return acc+p[0]*q[1]-q[0]*p[1];},0))/2;
+    const quadPts = quad.map(i => deformed[i]);
+    check('issue10.5 quad curvo sin bowtie (área conservada)', Math.abs(area2(pts)-area2(quadPts)) < area2(quadPts)*0.35);
+  }
   check('issue10.5 extremos del quad exactos', pts.some(p => V.len(V.sub(p, a)) < 1e-9) && pts.some(p => V.len(V.sub(p, b)) < 1e-9));
 }
 process.exit(fail ? 1 : 0);

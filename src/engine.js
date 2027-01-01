@@ -315,7 +315,11 @@ export function smoothQuadPoints(mesh, points, quad, sub = 2) {
     }
     return forward ? pts : pts.reverse();
   };
-  return [...edge(c, true), colPt(r + 1, c), ...edge(c + 1, false).slice(1), colPt(r, c + 1)];
+  const rightInterior = [];
+  for (let j = sub - 1; j >= 1; j--) {
+    rightInterior.push(catmullRomPoint(colPt(r - 1, c + 1), colPt(r, c + 1), colPt(r + 1, c + 1), colPt(r + 2, c + 1), j / sub));
+  }
+  return [...edge(c, true), colPt(r + 1, c), colPt(r + 1, c + 1), ...rightInterior, colPt(r, c + 1)];
 }
 
 // Deforma la malla. flexInfo: [{sJoint, flex}] flexión firmada en cada
