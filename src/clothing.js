@@ -1,0 +1,163 @@
+// Clothing Engine — Fase 3.
+// Prendas independientes de la piel: mallas propias (buildStripMesh) con
+// zonas de propiedades distintas, deformadas con el mismo esqueleto y
+// Dual Quaternion Skinning que la piel, más arrugas/pliegues por malla
+// cerca de las articulaciones. Sin física secundaria (eso es Fase 4):
+// todo es función determinista de la pose actual, y con flexión cero la
+// prenda recupera exactamente su forma de reposo.
+import { V, clamp, dqBlend } from './engine.js';
+
+// Una zona cubre un tramo s∈[from,to] de la prenda.
+// stiffness: 0 flexible .. 1 rígida (cuánto resiste compresión/estiramiento)
+// wrinkle:   0..1 cuánto se arruga cerca de una articulación flexionada
+// color:     tinte para la vista de zonas (diagnóstico)
+export function zoneAt(zones, s) {
+  for (const z of zones) if (s >= z.from && s <= z.to) return z;
+  return zones[zones.length - 1];
+}
+
+export class Garment {
+  // parts: [{ id, mesh, zones, foldColor }]
+  constructor(id, parts) {
+    this.id = id;
+    this.parts = parts;
+  }
+  part(id) { return this.parts.find((p) => p.id === id); }
+}
+
+// Deforma una parte de prenda.
+// flexInfo: [{ sJoint, flex, innerSign }] flexión firmada en la
+// articulación situada en sJoint; innerSign = lado que se comprime.
+// Devuelve { draw, deformed } — draw lista para la lista de dibujo,
+// deformed vértices deformados (para pruebas y vista de malla).
+export function deformGarmentPart(part, flexInfo = [], opts = {}) {
+  const { mesh, zones } = part;
+  const overlay = opts.overlay ?? 0; // 0..1 vista de zonas/malla
+  const boneTransforms = new Map();
+  const getT = (bone) => {
+    if (!boneTransforms.has(bone.id)) boneTransforms.set(bone.id, bone.worldTransform());
+    return boneTransforms.get(bone.id);
+  };
+
+  const deformed = mesh.vertices.map((v) => {
+    const zone = zoneAt(zones, v.sGlobal);
+    let widthScale = 1;
+    let ripple = 0;      // desplazamiento normal de arruga (px en reposo)
+    let bunch = 0;       // acortamiento longitudinal junto a la articulación
+    for (const { sJoint, flex, innerSign } of flexInfo) {
+      const amount = clamp(Math.abs(flex) / 1.35, 0, 1);
+      if (amount === 0) continue;
+      const d = (v.sGlobal - sJoint) / 0.14;
+      const gauss = Math.exp(-d * d);
+      // Compresión interior / estiramiento exterior, modulados por zona:
+      // pecho rígido apenas cede; axila y manga flexible ceden mucho.
+      const give = 1 - zone.stiffness * 0.75;
+      if (Math.sign(v.side) === innerSign) {
+        widthScale -= 0.34 * give * amount * gauss * Math.abs(v.side);
+      } else if (v.side !== 0) {
+        widthScale += 0.18 * give * amount * gauss * Math.abs(v.side);
+      }
+      // Arrugas: ondulación de la malla que crece con la flexión y con
+      // la propiedad wrinkle de la zona; más marcada en el lado interior.
+      const sideFactor = Math.sign(v.side) === innerSign ? 1 : 0.45;
+      ripple += Math.sin((v.sGlobal - sJoint) * 150) * 7.5
+        * zone.wrinkle * amount * gauss * sideFactor * (0.35 + Math.abs(v.side));
+      // La tela se recoge hacia la articulación por dentro (pliegue).
+      bunch += -Math.sign(v.sGlobal - sJoint || 1) * 10
+        * zone.wrinkle * amount * gauss
+        * (Math.sign(v.side) === innerSign ? 1 : 0.3);
+    }
+    const dir = tangentOf(mesh, v);
+    let local = V.add(v.center, V.mul(V.sub(v.bind, v.center), widthScale));
+    local = V.add(local, V.mul(v.normal, ripple));
+    local = V.add(local, V.mul(dir, bunch));
+    const items = v.weights.map(({ bone, weight }) => ({ transform: getT(bone), weight }));
+    const blended = items.length === 1 ? items[0].transform : dqBlend(items);
+    return blended.apply(local);
+  });
+
+  const draw = [];
+  const C = mesh.cols.length;
+  for (const q of mesh.quads) {
+    const pts = q.map((i) => deformed[i]);
+    const col = [0, 0, 0, 0];
+    let sAvg = 0;
+    for (const i of q) {
+      const c = mesh.vertices[i].color;
+      col[0] += c[0] / 4; col[1] += c[1] / 4; col[2] += c[2] / 4; col[3] += c[3] / 4;
+      sAvg += mesh.vertices[i].sGlobal / 4;
+    }
+    // Sombreado de arruga: oscurece los valles de la ondulación.
+    let shadeF = 1;
+    const zone = zoneAt(zones, sAvg);
+    for (const { sJoint, flex } of flexInfo) {
+      const amount = clamp(Math.abs(flex) / 1.35, 0, 1);
+      const d = (sAvg - sJoint) / 0.14;
+      const gauss = Math.exp(-d * d);
+      shadeF -= 0.16 * zone.wrinkle * amount * gauss
+        * (0.5 + 0.5 * Math.sin((sAvg - sJoint) * 150 + Math.PI / 2));
+    }
+    col[0] *= shadeF; col[1] *= shadeF; col[2] *= shadeF;
+    if (overlay > 0 && zone.color) {
+      for (let k = 0; k < 3; k++) col[k] = col[k] * (1 - overlay * 0.38) + zone.color[k] * overlay * 0.38;
+    }
+    draw.push({ type: 'poly', pts, fill: col });
+    if (overlay > 0.02) {
+      draw.push({
+        type: 'line', pts: [pts[0], pts[1], pts[2], pts[3], pts[0]],
+        stroke: [30, 40, 60, 55 * overlay], width: 2,
+      });
+    }
+  }
+
+  // Líneas de pliegue: trazos cortos en el lado interior de cada
+  // articulación flexionada, con alfa proporcional a la flexión.
+  const foldColor = part.foldColor || [30, 45, 70];
+  for (const { sJoint, flex, innerSign } of flexInfo) {
+    const amount = clamp(Math.abs(flex) / 1.35, 0, 1);
+    if (amount < 0.08) continue;
+    for (const off of [-0.055, -0.02, 0.015, 0.05]) {
+      const s = clamp(sJoint + off, 0.01, 0.99);
+      const ringIdx = nearestRing(mesh, s);
+      const row = mesh.cols.map((_, c) => deformed[ringIdx * C + c]);
+      // Segmento desde el borde interior hasta pasado el centro.
+      const inner = innerSign < 0 ? row[0] : row[C - 1];
+      const mid = row[Math.floor(C / 2)];
+      const end = V.lerp(inner, mid, 0.9);
+      const sag = V.mul(V.sub(mid, inner), 0.12);
+      draw.push({
+        type: 'line',
+        pts: [inner, V.add(V.lerp(inner, mid, 0.55), sag), end],
+        stroke: [...foldColor, 125 * amount * (1 - Math.abs(off) * 6)],
+        width: 4,
+      });
+    }
+  }
+  return { draw, deformed };
+}
+
+function tangentOf(mesh, v) {
+  const rings = mesh.rings;
+  const i = rings.indexOf(v.ring);
+  const a = rings[Math.max(0, i - 1)].center;
+  const b = rings[Math.min(rings.length - 1, i + 1)].center;
+  return V.norm(V.sub(b, a));
+}
+function nearestRing(mesh, s) {
+  let best = 0, bd = 1e9;
+  mesh.rings.forEach((r, i) => {
+    const d = Math.abs(r.sGlobal - s);
+    if (d < bd) { bd = d; best = i; }
+  });
+  return best;
+}
+
+// Lista de dibujo completa de una prenda.
+// flexByPart: { partId: flexInfo }
+export function garmentDrawList(garment, flexByPart = {}, opts = {}) {
+  const draw = [];
+  for (const part of garment.parts) {
+    draw.push(...deformGarmentPart(part, flexByPart[part.id] || [], opts).draw);
+  }
+  return draw;
+}

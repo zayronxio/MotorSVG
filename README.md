@@ -1,0 +1,144 @@
+# Motor de animación 2D articulada con SVG
+
+Prototipo por fases de la especificación de Adolfo (`ESPECIFICACION.md`,
+entregada el 2027-01-01). Sin publicar nada: cada fase se entrega como
+demostración visual verificable.
+
+## Estado
+
+- **Fase 1 — Esqueleto: hecha en prototipo.** Esqueleto jerárquico
+  (pelvis, columna, pecho, cuello, cabeza, hombros, brazos, antebrazos,
+  caderas, muslos, pantorrillas) con rotación local, límites por
+  articulación, transformaciones global/local e **IK analítica de dos
+  huesos** para brazo y pierna.
+- **Fase 2 — Piel: hecha en prototipo.** Mallas por tiras con anillos,
+  vértices, quads y pesos óseos suaves alrededor de cada articulación;
+  deformación con **Dual Quaternion Skinning 2D** (cada vértice recibe
+  una transformación rígida mezclada: sin la pérdida de volumen del
+  LBS clásico) más factor de ancho por anillo y lado para **compresión
+  interior, estiramiento exterior y bulto muscular** al flexionar codo
+  y rodilla.
+- **Fase 3 — Ropa: hecha en prototipo.** Clothing Engine separado
+  (`src/clothing.js`): camiseta con mangas y pantalones como mallas
+  propias, independientes de la piel, con zonas de propiedades
+  distintas (pecho rígido, axila flexible, cintura, cadera, rodilla,
+  tobillo), compresión/estiramiento modulados por zona, arrugas por
+  malla y líneas de pliegue que crecen con la flexión, y recuperación
+  exacta de la forma con flexión cero. Sin física secundaria: eso es
+  Fase 4. Demo `motor-animacion-2d-fase-3-ropa.mp4` (saludo, caminata
+  en el sitio, vista de zonas/malla).
+- **Fase 4 — Física secundaria: hecha en prototipo.** Physics Engine
+  separado (`src/physics.js`): cadenas de masas con Verlet y
+  restricciones de distancia (huesos secundarios), paso temporal fijo
+  de 1/120 s simulando desde t=0 para que `frame(t)` siga pura,
+  parámetros configurables por elemento (gravedad, amortiguación,
+  rigidez/memoria de forma) y colisión básica contra cabeza y torso.
+  En la demo reaccionan con retraso e inercia el cabello largo (dos
+  mechones), la bufanda, el extremo suelto de la manga y el faldón de
+  la camiseta, y se asientan sin oscilación infinita. Demo
+  `motor-animacion-2d-fase-4-fisica.mp4` (saludo, salto con giro,
+  caminata, asentamiento).
+- **Fases 5-8: no hechas.** Calzado, animaciones de alto nivel,
+  herramientas de configuración y exportación formal quedan
+  pendientes, en ese orden.
+
+## Decisión SVG / Canvas / WebGL
+
+- **SVG es el formato de geometría y composición**: el motor produce
+  una lista de dibujo (polígonos, líneas, círculos, texto) que se
+  serializa a SVG editable y escalable (`ejemplos/frame-*.svg`).
+- **Canvas/Pillow solo rasteriza** esa misma lista para exportar vídeo
+  en la VM sin navegador gráfico. No es una segunda geometría: el PNG
+  y el SVG salen de los mismos vértices deformados.
+- **WebGL/PixiJS no se usa todavía**: a esta escala (un personaje,
+  ~1.500 quads) no aporta; entraría si una escena con varios
+  personajes y mallas densas lo exigiera, reutilizando el mismo
+  cálculo de skinning en JS.
+
+## Arquitectura propuesta (5 módulos de la especificación)
+
+| Módulo | Estado | Dónde |
+|---|---|---|
+| Skeleton Engine | prototipo | `src/engine.js` (`Bone`, `Skeleton`, `solveTwoBoneIK`) |
+| Skin Engine | prototipo | `src/engine.js` (`buildStripMesh`, `skinMesh`, `dqBlend`) |
+| Clothing Engine | prototipo | `src/clothing.js` (`Garment`, `deformGarmentPart`, zonas con stiffness/wrinkle) |
+| Physics Engine | prototipo | `src/physics.js` (`SecondaryChain` Verlet, paso fijo, colisores) |
+| Animation Engine | pendiente (Fase 6) | la pose es función del tiempo escrita a mano en `src/demo.js`, aún no acciones de alto nivel |
+
+## Determinismo
+
+`frameDrawList(t)` en `src/demo.js` es función pura: mismo `t`, misma
+lista de dibujo. Verificado por hash SHA-256 repetido, también con la
+física de Fase 4: cada cadena simula desde t=0 con paso fijo de
+1/120 s, así el resultado no depende del orden de llamada ni del
+reloj de pantalla (30 fps en la demo).
+
+## Pruebas
+
+```sh
+node tools/test-engine.mjs        # DQ e IK exactos en casos conocidos
+node tools/test-clothing.mjs      # zonas, recuperación, arrugas, determinismo
+node tools/test-physics.mjs       # inercia, asentamiento, colisión, determinismo
+node tools/render.mjs /tmp/salida # frames.json + SVG de ejemplo
+python3 tools/raster.py /tmp/salida/frames.json /tmp/png
+ffmpeg -framerate 30 -i /tmp/png/frame-%04d.png -f lavfi \
+  -i anullsrc=channel_layout=stereo:sample_rate=48000 -shortest \
+  -c:v libx264 -pix_fmt yuv420p -r 30 -c:a aac -movflags +faststart \
+  salida.mp4
+```
+
+## Criterio visual de aceptación por fase
+
+1. Esqueleto: articulaciones visibles sobre el personaje, IK llegando
+   al objetivo sin estirar huesos. ✔ en la demo (1.7-3.9 s y 5.1-7.3 s).
+2. Piel: codo y rodilla flexionan sin pieza rígida, con compresión
+   interior y estiramiento exterior visibles. ✔ en la demo.
+3. Ropa: camiseta y pantalones acompañan torso y piernas con pliegues
+   propios. ✔ en la demo de Fase 3 (pliegues en axila, cintura,
+   cadera y rodilla; vista de zonas al final).
+4. Física secundaria: mangas, cabello y faldones reaccionan con
+   inercia determinista. ✔ en la demo de Fase 4 (salto con giro y
+   caminata; se asientan al final sin temblor).
+5. Calzado: suela flexiona en caminata sin deslizamiento. Pendiente
+   (la demo solo insinúa flexión de punta).
+6. Animaciones: caminar/saludar/expresar por instrucción de código.
+   Pendiente (saludo y expresión están, pero escritos a mano).
+7. Herramientas: editor de huesos/pesos y formato JSON de personaje.
+   Pendiente.
+8. Render: exportación formal de secuencias a 24/30/60 fps.
+   Parcial: la ruta JSON→PNG→MP4 ya funciona y es determinista.
+
+## Limitaciones honestas
+
+- El personaje de demostración está **redibujado por código** con
+  proporciones y colores cercanos a la pareja joven de referencia,
+  pero es más simple que la hoja generada: sin textura, cabello en
+  bloque, manos esquemáticas. La fidelidad a la ilustración es el
+  problema abierto que ya se documentó en
+  `~/workspace/biblioteca/personajes/pareja-mediana-edad/herramientas-svg-referencia.md`:
+  ningún vectorizador entrega piezas; la ruta de máxima fidelidad sigue
+  siendo recortar piezas de la hoja como sprites. Este motor ataca el
+  otro lado: que la deformación sea orgánica cuando el personaje se
+  define por mallas.
+- Las mallas son tiras 2D de frente 3/4; no hay rotación de personaje
+  (giro a perfil/espalda exige otro juego de mallas o interpolación).
+- Pesos asignados por regla (distancia a la articulación), aún no
+  pintados por vértice en una herramienta.
+- Sin colisiones tela-cuerpo para las prendas de Fase 3: la prenda no
+  atraviesa el cuerpo porque su malla es más ancha que la piel y
+  comparte pesos óseos. Las cadenas de Fase 4 sí colisionan contra
+  círculos/segmentos básicos de cabeza y torso, no contra la malla
+  exacta. Pliegues aproximados por ondulación y trazos, no tela real.
+- La física es de cadenas 1D con cintas de ancho: no hay
+  autocolisión entre mechones ni entre prendas, y la memoria de forma
+  es un resorte suave, no elasticidad de material medida.
+- Sin formato JSON de personaje todavía (Fase 7).
+
+## Repositorio
+
+Listo para subir a GitHub: sin dependencias, sin secretos y con
+`.gitignore` para salidas de render y temporales. Requisitos para
+correrlo: Node (motor y pruebas) y, solo para rasterizar el vídeo,
+Python 3 con Pillow y ffmpeg. Las pruebas y la demo se corren con
+los comandos de la sección Pruebas. La conexión y subida a GitHub la
+hace Adolfo; aquí no se sube nada.

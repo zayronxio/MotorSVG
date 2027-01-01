@@ -1,0 +1,28 @@
+# Salidas de render y temporales
+/tmp/
+*.mp4
+frames.json
+png/
+salida/
+
+# Dependencias y entorno (el motor no tiene dependencias hoy)
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# Sistema y editores
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# Secretos: nunca al repositorio
+.env
+.env.*
+*.key
+*.pem
+*secret*
+*token*
+
+.render/
