@@ -47,8 +47,8 @@ import {
 import {
   skinMeshAdvanced, assignRigidity, smoothWeights,
 } from './advanced-deformation.js';
-import { Garment, garmentDrawList } from './clothing.js';
-import { SecondaryChain, ribbonPolygon } from './physics.js';
+import { Garment, garmentDrawList, deformGarmentPart } from './clothing.js';
+import { SecondaryChain, ribbonPolygon, FreeEdge, freeEdgeChains } from './physics.js';
 import { gaitState, shoeDrawList } from './footwear.js';
 import {
   createBodyShape, smoothProfile, torsoContour, torsoContourSides, bodyShapeDrawList,
@@ -629,6 +629,13 @@ const strand = (n, lenPx, bend) => Array.from({ length: n }, (_, i) => {
   const f = i / (n - 1);
   return [bend * Math.sin(f * Math.PI * 0.75), lenPx * f];
 });
+function jacketHemChains() {
+  // Borde libre inferior de la chaqueta (issue #10.4).
+  return freeEdgeChains([-42, 0, 42].map((x) => ({
+    anchorAt: boneAnchor('pelvis', pt([x, 248])),
+    restOffsets: [[0, 0], [0, 36], [0, 72]],
+  })), { stiffness: 0.10 });
+}
 function hairChains() {
   // Cabello largo hasta la cintura (~1.9 H desde la coronilla)
   return {
@@ -788,10 +795,15 @@ export function frameDrawList(t, { forma = false, formaAlpha = 0.95, paneles = t
   pushGarment(meshes.pantalones, { piernaN: legFlexN }, ['piernaN']);
   draw.push(...shoe(b('kneeN'), P.ankN, gaitN, false, bobY, hop));
 
-  pushGarment(meshes.chaqueta, {
-    torso: [{ sJoint: 0.85, flex: waveAmt * 0.5, innerSign: -1 },
-      { sJoint: 0.18, flex: 0.1 + legDemo * 0.7, innerSign: -1 }],
-  }, ['torso']);
+  {
+    const part = meshes.chaqueta.part('torso');
+    const g = deformGarmentPart(part, [
+      { sJoint: 0.85, flex: waveAmt * 0.5, innerSign: -1 },
+      { sJoint: 0.18, flex: 0.1 + legDemo * 0.7, innerSign: -1 }], {});
+    new FreeEdge({ chains: jacketHemChains(), edge: 'start', depth: 0.22, maxOffset: [14, 8] })
+      .apply(part.mesh, g.deformed, t);
+    for (const d of g.draw) draw.push({ ...d, pts: shift(d.pts) });
+  }
   pushGarment(meshes.chaqueta, {
     camiseta: [{ sJoint: 0.2, flex: 0.08 + legDemo * 0.5, innerSign: -1 }],
   }, ['camiseta']);

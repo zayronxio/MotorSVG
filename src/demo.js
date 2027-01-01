@@ -5,7 +5,7 @@ import {
   buildStripMesh, skinMesh, totalAngle,
 } from './engine.js';
 import { Garment, garmentDrawList, deformGarmentPart } from './clothing.js';
-import { SecondaryChain, ribbonPolygon } from './physics.js';
+import { SecondaryChain, ribbonPolygon, FreeEdge, freeEdgeChains } from './physics.js';
 
 export const W = 1080, H = 1920, FPS = 30, DURATION = 12;
 
@@ -211,26 +211,6 @@ function blendShoulder(mesh, chest, shoulder, reach) {
   }
 }
 
-// El faldón no es una pieza aparte: el retraso de las cadenas desplaza los
-// vértices inferiores de la propia camiseta. draw comparte esos puntos.
-function swayHem(mesh, deformed, chains, t, bobY) {
-  const offsets = chains.map((c) => {
-    const tip = c.simulate(t).at(-1);
-    const rest = c.restWorld(t).at(-1);
-    return [clamp(tip[0] - rest[0], -18, 18), clamp(tip[1] - rest[1], -10, 10)];
-  });
-  const C = mesh.cols.length;
-  deformed.forEach((p, i) => {
-    const v = mesh.vertices[i];
-    const k = 1 - smoothstep(0, 0.28, v.sGlobal);
-    if (k === 0) return;
-    const u = ((i % C) / (C - 1)) * (offsets.length - 1);
-    const j = Math.min(Math.floor(u), offsets.length - 2);
-    const o = V.lerp(offsets[j], offsets[j + 1], u - j);
-    p[0] += o[0] * k;
-    p[1] += o[1] * k;
-  });
-}
 
 const ellipsePts = (c, rx, ry, rot = 0, n = 36) => {
   const pts = [];
@@ -364,11 +344,18 @@ function secondaryChains() {
       anchorAt: boneAnchor('neck', [598, 792]),
       gravity: 2100, damping: 0.978, stiffness: 0.045, colliders: bodyColliders,
     }),
-    faldon: [452, 525, 598].map((x) => new SecondaryChain({
-      restOffsets: [[0, 0], [0, 44], [0, 88]],
+    faldon: freeEdgeChains([452, 525, 598].map((x) => ({
       anchorAt: boneAnchor('pelvis', [x, 1060]),
-      gravity: 2800, damping: 0.972, stiffness: 0.11,
-    })),
+    }))),
+    // Bordes libres de manga corta (issue #10.4): inercia al saludar.
+    mangaN: freeEdgeChains([[572, 1000], [614, 986], [656, 972]].map((pt) => ({
+      anchorAt: boneAnchor('shN', pt),
+      restOffsets: [[0, 0], [12, 38], [24, 76]],
+    })), { stiffness: 0.09 }),
+    mangaF: freeEdgeChains([[404, 1006], [446, 992], [488, 978]].map((pt) => ({
+      anchorAt: boneAnchor('shF', pt),
+      restOffsets: [[0, 0], [-10, 38], [-20, 76]],
+    })), { stiffness: 0.09 }),
   };
 }
 
@@ -433,8 +420,12 @@ export function frameDrawList(t) {
   pushGarment(meshes.pantalones, { piernaF: legFlexInfoF }, ['piernaF']);
   draw.push(...shoe(b('kneeF'), P.ankF, clamp(Math.abs(legFlexF), 0, 1), true, bobY));
   pushMesh(meshes.body.armF, []);
-  pushGarment(meshes.camiseta,
-    { mangaF: [{ sJoint: 0.18, flex: 0.35 + legDemo * 0.7, innerSign: 1 }] }, ['mangaF']);
+  {
+    const part = meshes.camiseta.part('mangaF');
+    const g = deformGarmentPart(part, [{ sJoint: 0.18, flex: 0.35 + legDemo * 0.7, innerSign: 1 }], { overlay });
+    new FreeEdge({ chains: chains.mangaF, edge: 'end', depth: 0.35, maxOffset: [14, 10] }).apply(part.mesh, g.deformed, t);
+    for (const d of g.draw) draw.push({ ...d, pts: shift(d.pts) });
+  }
   pushMesh(meshes.body.torso, []);
   // cintura del pantalón bajo el dobladillo de la camiseta
   const pelvisT = b('pelvis').worldTransform();
@@ -452,14 +443,18 @@ export function frameDrawList(t) {
     { sJoint: 0.88, flex: waveAmt * 0.4, innerSign: -1 },
     { sJoint: 0.16, flex: 0.12 + legDemo * 0.8, innerSign: -1 },
   ], { overlay });
-  swayHem(torso.mesh, shirt.deformed, chains.faldon, t, bobY);
+  new FreeEdge({ chains: chains.faldon, edge: 'start', depth: 0.28 }).apply(torso.mesh, shirt.deformed, t);
   for (const d of shirt.draw) draw.push({ ...d, pts: shift(d.pts) });
   // Casquete del hombro: cubre la unión entre torso y manga.
   const shoulderN = b('shN').jointPos();
   draw.push({ type: 'circle', c: [shoulderN[0] - 8, shoulderN[1] + 6 + bobY], r: 40, fill: TEAL });
   pushMesh(meshes.body.armN, [{ sJoint: armSJoint, flex: armFlex, innerSign: -1 }]);
-  pushGarment(meshes.camiseta,
-    { mangaN: [{ sJoint: 0.2, flex: shoulderFlex, innerSign: -1 }] }, ['mangaN']);
+  {
+    const part = meshes.camiseta.part('mangaN');
+    const g = deformGarmentPart(part, [{ sJoint: 0.2, flex: shoulderFlex, innerSign: -1 }], { overlay });
+    new FreeEdge({ chains: chains.mangaN, edge: 'end', depth: 0.35, maxOffset: [14, 10] }).apply(part.mesh, g.deformed, t);
+    for (const d of g.draw) draw.push({ ...d, pts: shift(d.pts) });
+  }
   // ----- Manos -----
   draw.push(...hand(b('elN'), P.wrN, waveAmt, bobY));
   draw.push(...hand(b('elF'), P.wrF, 0, bobY, true));

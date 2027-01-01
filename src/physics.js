@@ -14,7 +14,7 @@
 //   iterations pasadas de restricción de distancia por paso
 //   colliders  círculos {c:[x,y], r} o segmentos {a,b,r} en el mundo,
 //              o función (t)=>lista, para colisión básica con el cuerpo
-import { V, clamp } from './engine.js';
+import { V, clamp, smoothstep } from './engine.js';
 
 export const PHYSICS_DT = 1 / 120; // paso fijo de simulación
 
@@ -129,4 +129,57 @@ export function ribbonPolygon(points, widthAt) {
     right.push(V.add(points[i], V.mul(n, -w)));
   }
   return [...left, ...right.reverse()];
+}
+
+// Inercia en bordes libres (issue #10.4): generaliza el faldón de la
+// demo a cualquier borde suelto de prenda (manga corta, faldón de
+// chaqueta, bajo de camiseta). Varias SecondaryChain repartidas a lo
+// ancho del borde; su retraso (punta simulada − punta en reposo)
+// desplaza los vértices cercanos al borde con caída suave hacia el
+// interior de la prenda. Determinista: las cadenas simulan desde t=0
+// con paso fijo, igual que el cabello.
+export class FreeEdge {
+  // edge: 'start' (s≈0) o 'end' (s≈1); depth: fracción de s que
+  // recibe inercia; maxOffset: [x,y] tope del desplazamiento en px.
+  constructor({ chains, edge = 'end', depth = 0.28, maxOffset = [18, 10] }) {
+    this.chains = chains; this.edge = edge;
+    this.depth = depth; this.maxOffset = maxOffset;
+  }
+  offsetsAt(t) {
+    return this.chains.map((c) => {
+      const tip = c.simulate(t).at(-1);
+      const rest = c.restWorld(t).at(-1);
+      return [clamp(tip[0] - rest[0], -this.maxOffset[0], this.maxOffset[0]),
+        clamp(tip[1] - rest[1], -this.maxOffset[1], this.maxOffset[1])];
+    });
+  }
+  // Desplaza in situ los puntos deformados de la malla (draw comparte
+  // esos puntos). Devuelve el desplazamiento máximo aplicado.
+  apply(mesh, deformed, t) {
+    const offsets = this.offsetsAt(t);
+    const C = mesh.cols.length;
+    let maxApplied = 0;
+    deformed.forEach((p, i) => {
+      const v = mesh.vertices[i];
+      const k = this.edge === 'start'
+        ? 1 - smoothstep(0, this.depth, v.sGlobal)
+        : smoothstep(1 - this.depth, 1, v.sGlobal);
+      if (k === 0) return;
+      const u = (C === 1 ? 0 : (i % C) / (C - 1)) * (offsets.length - 1);
+      const j = Math.min(Math.floor(u), offsets.length - 2);
+      const o = offsets.length === 1 ? offsets[0] : V.lerp(offsets[j], offsets[j + 1], u - j);
+      p[0] += o[0] * k; p[1] += o[1] * k;
+      maxApplied = Math.max(maxApplied, Math.hypot(o[0] * k, o[1] * k));
+    });
+    return maxApplied;
+  }
+}
+// Cadenas para un borde libre: anchors = [{anchorAt, restOffsets}]
+export function freeEdgeChains(anchors, opts = {}) {
+  return anchors.map((a) => new SecondaryChain({
+    restOffsets: a.restOffsets || [[0, 0], [0, 44], [0, 88]],
+    anchorAt: a.anchorAt,
+    gravity: opts.gravity ?? 2800, damping: opts.damping ?? 0.972,
+    stiffness: opts.stiffness ?? 0.11, colliders: opts.colliders ?? null,
+  }));
 }

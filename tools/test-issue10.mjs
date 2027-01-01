@@ -2,6 +2,8 @@
 import { Skeleton, buildStripMesh, V } from '../src/engine.js';
 import { deformGarmentPart, garmentMarginFloor, directionalFold, tensionFocus } from '../src/clothing.js';
 import { correctiveLocal, CORRECTIVE_PRESETS } from '../src/advanced-deformation.js';
+import { FreeEdge, freeEdgeChains } from '../src/physics.js';
+import { frameDrawList } from '../src/demo.js';
 let fail = 0;
 const check = (name, cond) => { console.log(cond ? 'OK  ' : 'FAIL', name); if (!cond) fail++; };
 
@@ -62,5 +64,23 @@ check('issue10.1 sin innerHalfAt no hay piso', garmentMarginFloor(sleevePart(fal
   check('issue10.3 pliegue continuo entre anillos', maxJump < 1.2);
   const { draw } = deformGarmentPart(part, [item]);
   check('issue10.3 líneas de pliegue presentes', draw.some(d => d.type === 'line' && d.stroke[3] > 20));
+}
+// 4. Inercia en bordes libres.
+{
+  const part = sleevePart(false);
+  // Ancla que se mueve de golpe: la cadena retrasa respecto al reposo.
+  const anchorAt = (tau) => ({ pos: [tau < 0.5 ? 0 : 120, 0], angle: 0 });
+  const chains = freeEdgeChains([{ anchorAt }, { anchorAt }, { anchorAt }]);
+  const edge = new FreeEdge({ chains, edge: 'end', depth: 0.35, maxOffset: [18, 10] });
+  const deformed = part.mesh.vertices.map(v => [...v.bind]);
+  const before = deformed.map(p => [...p]);
+  const applied = edge.apply(part.mesh, deformed, 0.75);
+  check('issue10.4 el borde libre se desplaza con retraso', applied > 1);
+  const C = part.mesh.cols.length;
+  const startMoved = Math.max(...deformed.slice(0, C).map((p, i) => V.len(V.sub(p, before[i]))));
+  const endMoved = Math.max(...deformed.slice(-C).map((p, i) => V.len(V.sub(p, before[before.length - C + i]))));
+  check('issue10.4 inercia concentrada en el borde, no en la raíz', endMoved > startMoved + 1 && startMoved < 0.01);
+  // Determinismo de la demo con mangas/faldón con inercia.
+  check('issue10.4 demo determinista con bordes libres', JSON.stringify(frameDrawList(2.4)) === JSON.stringify(frameDrawList(2.4)));
 }
 process.exit(fail ? 1 : 0);
