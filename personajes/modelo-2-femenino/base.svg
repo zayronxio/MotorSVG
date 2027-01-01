@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Modelo 2 femenino: plantilla estructurada rescatada y mejorada.
+     Torso 30% mas compacto que la chica (0.85 H hombro-pelvis),
+     piernas 2.47 H, altura 4.70 H, hombros visibles = cadera
+     1.23 H, cintura contorneada 0.68 H, curva de cadera amplia
+     desde la rodilla con maximo 15% de H bajo el pivote y bajada
+     pronunciada al 8% de H arriba. 1 H = 300 unidades, eje x=400. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1450" viewBox="0 0 800 1450">
+  <g id="layer-cabello-trasero" data-layer="cabello-trasero">
+    <path d="M310,40 C250,120 255,320 290,540 L335,620 L465,620 L510,540 C545,320 550,120 490,40 C440,5 360,5 310,40 Z" fill="#4A1C1C"/>
+  </g>
+  <g id="layer-piel" data-layer="piel">
+    <path d="M355,80 C355,170 370,245 400,262 C430,245 445,170 445,80 C430,45 370,45 355,80 Z" fill="#F2A68C"/>
+    <path d="M275,360 L235,560 L245,735 L292,738 L312,560 L322,390 Z" fill="#F2A68C"/>
+    <path d="M525,360 L565,560 L555,735 L508,738 L488,560 L478,390 Z" fill="#F2A68C"/>
+  </g>
+  <g id="layer-ropa-top" data-layer="ropa-top">
+    <path d="M240,335 C300,308 500,308 560,335 L582,455 L498,472 L492,558 L308,558 L302,472 L218,455 Z" fill="#4B9EB8"/>
+  </g>
+  <g id="layer-ropa-pantalon" data-layer="ropa-pantalon">
+    <path d="M292,548 L508,548 L562,720 L540,1320 L438,1320 L405,900 L395,900 L362,1320 L260,1320 L238,720 Z" fill="#F9E4E0"/>
+    <path d="M400,700 L432,1320 L540,1320 L562,720 L508,548 L432,548 Z" fill="#F2D2CC" opacity="0.65"/>
+  </g>
+  <g id="layer-cabello-frontal" data-layer="cabello-frontal">
+    <path d="M315,90 C330,25 470,25 485,90 C455,55 345,55 315,90 Z" fill="#4A1C1C"/>
+  </g>
+  <g id="layer-rostro" data-layer="rostro" data-intercambiable="simple">
+    <circle cx="375" cy="150" r="7" fill="#3B2320"/><circle cx="425" cy="150" r="7" fill="#3B2320"/>
+    <path d="M382,205 Q400,218 418,205" fill="none" stroke="#B45A4A" stroke-width="6" stroke-linecap="round"/>
+  </g>
+  <g id="layer-calzado" data-layer="calzado">
+    <path d="M275,1360 L365,1360 L375,1395 L300,1395 L292,1425 L275,1425 Z" fill="#E3685B"/>
+    <path d="M435,1360 L525,1360 L535,1395 L460,1395 L452,1425 L435,1425 Z" fill="#E3685B"/>
+  </g>
+  <g id="forma" data-stations="106:90,118:152,138:144,156:138,172:118,185:102,190:116,195:140,203:164,218:185,238:178,266:164,296:150,326:138"></g>
+  <g id="skeleton" fill="#FF3355" stroke="#FFFFFF" stroke-width="3">
+    <circle id="pivot-head" data-name="centroCabeza" cx="400" cy="150" r="9"/>
+    <circle id="pivot-neck" data-name="cuello" cx="400" cy="300" r="9"/>
+    <circle id="pivot-chest" data-name="pecho" cx="400" cy="450" r="9"/>
+    <circle id="pivot-spine" data-name="cintura" cx="400" cy="555" r="9"/>
+    <circle id="pivot-pelvis" data-name="pelvis" cx="400" cy="609" r="9"/>
+    <circle id="pivot-shF" data-name="hombroIzq" cx="268" cy="354" r="9"/>
+    <circle id="pivot-shN" data-name="hombroDer" cx="532" cy="354" r="9"/>
+    <circle id="pivot-elF" data-name="codoIzq" cx="250" cy="552" r="9"/>
+    <circle id="pivot-elN" data-name="codoDer" cx="550" cy="552" r="9"/>
+    <circle id="pivot-wrF" data-name="munecaIzq" cx="256" cy="738" r="9"/>
+    <circle id="pivot-wrN" data-name="munecaDer" cx="544" cy="738" r="9"/>
+    <circle id="pivot-hipF" data-name="caderaIzq" cx="310" cy="609" r="9"/>
+    <circle id="pivot-hipN" data-name="caderaDer" cx="490" cy="609" r="9"/>
+    <circle id="pivot-kneeF" data-name="rodillaIzq" cx="316" cy="978" r="9"/>
+    <circle id="pivot-kneeN" data-name="rodillaDer" cx="484" cy="978" r="9"/>
+    <circle id="pivot-ankF" data-name="tobilloIzq" cx="319" cy="1350" r="9"/>
+    <circle id="pivot-ankN" data-name="tobilloDer" cx="481" cy="1350" r="9"/>
+  </g>
+</svg>

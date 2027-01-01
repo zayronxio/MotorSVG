@@ -346,3 +346,76 @@ la rodilla y pierna = 1.75 × 1.20. Inspección:
 `tools/render-ajuste-fino.mjs` (forma superpuesta, guías de la
 curva y panel de perfil de cadera). Sin subir a GitHub todavía,
 por instrucción de Adolfo.
+
+### Modelo 2 femenino rescatado y mejorado (2027-01-01)
+
+Idea rescatada de la rama `propuesta/modelo-2-y-masculino` (PR #3,
+sin fusionar tal cual): pipeline híbrido SVG + física y pantalón
+ancho como prueba de ropa dinámica. Plantilla estructurada en
+`personajes/modelo-2-femenino/base.svg` (capas semánticas, pivotes
+con nombres del motor, estaciones de forma) y compilador mínimo
+`src/svg-compiler.js` que lee pivotes/estaciones y genera el
+`Skeleton` y el esqueleto de forma. Limitación declarada: no
+muestrea paths arbitrarios a mallas por tiras; esa topología sigue
+sin resolver y las mallas se construyen por código desde los
+pivotes compilados.
+
+Personaje `src/personaje-modelo2.js` desde la referencia de Adolfo
+(flat, cabello largo castaño, top turquesa manga corta, pantalón
+ancho rosa pálido tiro alto, tacones rojos bajos adaptados a los
+estados de marcha del motor), con manos y rostro simple
+intercambiable por capas. Ajuste de Adolfo: **torso 30% más
+compacto** que la chica (1.22 -> **0.85 H** hombro-pelvis),
+piernas **2.47 H**, altura total **4.70 H**, hombros visibles =
+cadera **1.23 H**, cintura contorneada **0.68 H** y **curva de
+cadera más amplia y curvada** (máximo 1.23 H a 15% de H bajo el
+pivote, bajada pronunciada al 8% de H arriba, progresiva desde la
+rodilla). Bajo del pantalón con cadenas `SecondaryChain`, inercia
+y colisión por cápsulas de pierna. Pruebas:
+`tools/test-modelo2.mjs`; demo `motor-animacion-2d-modelo2.mp4`.
+Sin subir a GitHub todavía, por instrucción de Adolfo.
+
+### Modelo 2: curvas dinámicas de ropa (2027-01-01)
+
+Cambio de enfoque de Adolfo («dibuja la piel solo de brazos,
+tobillos y pies; mejora las zapatillas; dibuja la ropa en SVG con
+curvas dinámicas, que se acorten cuando se acerquen a cierta
+distancia de los nodos; los laterales del pantalón con 2 nodos, uno
+al inicio y otro al final, y cuando la rodilla colisione con algún
+lado se agrega uno nuevo con curva pequeña que simula la rodilla
+empujando»):
+
+- **Piel solo donde se ve**: brazos, tobillos y pies, más manos y
+  rostro por capas. Sin piel de torso ni de piernas bajo la ropa;
+  la forma la da la ropa (`PIEL_PARTES` en
+  `src/personaje-modelo2.js`).
+- **`src/dynamic-curves.js`**, módulo reutilizable: contornos de
+  ropa como curvas Bézier entre nodos con longitud de tela en
+  reposo. Si los nodos se alejan, la curva se estira y se aplana;
+  si se acercan por debajo del 92% de la cuerda de reposo, la
+  longitud efectiva **se acorta progresivamente** (hasta 45%) en
+  vez de conservar la tela sobrante en un bucle, y el sobrante se
+  lee como recogido/pliegue visible.
+- **Pantalón**: cada lateral se dibuja con **2 nodos** (inicio y
+  fin). Cuando la superficie de la rodilla colisiona con un
+  lateral, se agrega dinámicamente un **nodo nuevo** con una curva
+  pequeña acotada que simula la rodilla empujando la tela; entra y
+  sale con smoothstep sobre la penetración, sin saltos, y en reposo
+  el lateral vuelve a 2 nodos. El bajo conserva la inercia de las
+  cadenas `SecondaryChain` como desplazamiento de sus nodos.
+- **Zapatillas rojas mejoradas**: punta fina, escote curvo con el
+  pie visible, talón cónico con tapa, suela, brillo y correa, con
+  los estados de marcha del motor (apoyo plano sin deslizamiento,
+  elevación de talón sobre la articulación, flexión de punta con
+  el segmento delantero plano).
+- Demo de 14 s con nodos y curvas visibles en reposo, caminata y
+  flexión de rodilla, acercamientos a zapatilla y rodilla:
+  `motor-animacion-2d-modelo2-curvas.mp4`. Pruebas:
+  `tools/test-curvas-dinamicas.mjs` (acortamiento por distancia,
+  nodo de rodilla y desaparición suave, piel solo visible,
+  calzado, determinismo). Limitaciones: la colisión de rodilla es
+  contra la línea del lateral en vista frontal, no tela 3D; el
+  acortamiento es una regla de longitud efectiva, no conservación
+  física de tela; la flexión frontal lleva la rodilla hacia afuera
+  porque el esqueleto no acorta por perspectiva. Sin subir a
+  GitHub todavía, por instrucción de Adolfo.

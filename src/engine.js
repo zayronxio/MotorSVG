@@ -21,7 +21,20 @@ export const smoothstep = (a, b, x) => {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
-export const easeInOut = (t) => t * t * (3 - 2 * t);
+// Smootherstep (5.º grado, issue #4): derivadas 1.ª y 2.ª nulas en
+// t=0 y t=1, sin tirón de aceleración al iniciar/frenar transiciones.
+export const smootherstep = (t) => {
+  const x = clamp(t, 0, 1);
+  return x * x * x * (x * (x * 6 - 15) + 10);
+};
+export const easeInOut = smootherstep;
+// Soft-clamp (issue #5): identidad lejos de los límites y frenado
+// progresivo en los últimos `band` rad, sin superar nunca el límite.
+export function softClamp(x, min, max, band = 0.15) {
+  if (x > max - band) return max - band + band * (1 - Math.exp(-(x - (max - band)) / band));
+  if (x < min + band) return min + band - band * (1 - Math.exp(-((min + band) - x) / band));
+  return x;
+}
 
 // ---------- Transformación rígida 2D (rotación + traslación) ----------
 export class Transform {
@@ -180,14 +193,14 @@ export function solveTwoBoneIK(root, mid, endBindPos, target, bendSign, opts = {
   const dir = V.norm(toTarget);
   const cosElbow = clamp((L1 * L1 + L2 * L2 - dist * dist) / (2 * L1 * L2), -1, 1);
   const elbowInterior = Math.acos(cosElbow);          // ángulo interior
-  const flex = clamp(Math.PI - elbowInterior, minFlex, maxFlex); // 0 = recto
+  const flex = softClamp(Math.PI - elbowInterior, minFlex, maxFlex); // 0 = recto
   const cosShoulder = clamp((L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist), -1, 1);
   const shoulderOffset = Math.acos(cosShoulder);
   const targetAngle = Math.atan2(dir[1], dir[0]);
   const rootWorldAngle = targetAngle - bendSign * shoulderOffset;
   const parentAngle = root.parent ? totalAngle(root.parent) : 0;
   const rootRange = opts.rootRange || [root.minAngle, root.maxAngle];
-  const rootLocal = clamp(
+  const rootLocal = softClamp(
     rootWorldAngle - root.bindAngle - parentAngle, rootRange[0], rootRange[1]);
   root.setAngle(rootLocal);
   const bindDelta = Math.atan2(

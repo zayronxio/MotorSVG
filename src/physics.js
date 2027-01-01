@@ -45,6 +45,10 @@ export class SecondaryChain {
 
   // Simula desde t=0 hasta t con paso fijo. Devuelve posiciones mundo.
   simulate(t, dt = PHYSICS_DT) {
+    // Substepping fijo (issue #7): ningún paso interno supera
+    // PHYSICS_DT; un dt grande se divide en sub-pasos iguales.
+    const sub = Math.max(1, Math.ceil(dt / PHYSICS_DT - 1e-9));
+    dt = dt / sub;
     const steps = Math.max(0, Math.round(t / dt));
     let pos = this.restWorld(0);
     let prev = pos.map((p) => [...p]);

@@ -5,7 +5,7 @@
 // cerca de las articulaciones. Sin física secundaria (eso es Fase 4):
 // todo es función determinista de la pose actual, y con flexión cero la
 // prenda recupera exactamente su forma de reposo.
-import { V, clamp, dqBlend } from './engine.js';
+import { V, clamp, smoothstep, dqBlend } from './engine.js';
 import { preventFolds } from './advanced-deformation.js';
 
 // Una zona cubre un tramo s∈[from,to] de la prenda.
@@ -46,7 +46,7 @@ export function deformGarmentPart(part, flexInfo = [], opts = {}) {
     let ripple = 0;      // desplazamiento normal de arruga (px en reposo)
     let bunch = 0;       // acortamiento longitudinal junto a la articulación
     for (const { sJoint, flex, innerSign } of flexInfo) {
-      const amount = clamp(Math.abs(flex) / 1.35, 0, 1);
+      const amount = smoothstep(0, 1.35, Math.abs(flex)); // issue #6
       if (amount === 0) continue;
       const d = (v.sGlobal - sJoint) / 0.14;
       const gauss = Math.exp(-d * d);
@@ -101,7 +101,7 @@ export function deformGarmentPart(part, flexInfo = [], opts = {}) {
     let shadeF = 1;
     const zone = zoneAt(zones, sAvg);
     for (const { sJoint, flex } of flexInfo) {
-      const amount = clamp(Math.abs(flex) / 1.35, 0, 1);
+      const amount = smoothstep(0, 1.35, Math.abs(flex)); // issue #6
       const d = (sAvg - sJoint) / 0.14;
       const gauss = Math.exp(-d * d);
       shadeF -= 0.16 * zone.wrinkle * amount * gauss
@@ -124,7 +124,7 @@ export function deformGarmentPart(part, flexInfo = [], opts = {}) {
   // articulación flexionada, con alfa proporcional a la flexión.
   const foldColor = part.foldColor || [30, 45, 70];
   for (const { sJoint, flex, innerSign } of flexInfo) {
-    const amount = clamp(Math.abs(flex) / 1.35, 0, 1);
+    const amount = smoothstep(0, 1.35, Math.abs(flex)); // issue #6
     if (amount < 0.08) continue;
     for (const off of [-0.055, -0.02, 0.015, 0.05]) {
       const s = clamp(sJoint + off, 0.01, 0.99);
