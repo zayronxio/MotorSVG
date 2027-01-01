@@ -419,3 +419,31 @@ empujando»):
   física de tela; la flexión frontal lleva la rodilla hacia afuera
   porque el esqueleto no acorta por perspectiva. Sin subir a
   GitHub todavía, por instrucción de Adolfo.
+
+### Modelo 2 en la sala 2.5D (2027-01-01)
+
+Integración local de la rama `feat/camera-25d-y-sala` (PR #8),
+copiada y ejecutada con autorización expresa de Adolfo, sin
+fusionar el PR ni subir a GitHub todavía:
+
+- `src/camera25d.js` y `src/room25d.js` de la rama, con sus
+  pruebas `tools/test-camera25d.mjs` y `tools/test-room25d.mjs`:
+  cámara con distancia focal/FOV, proyección y desproyección al
+  suelo, escala por profundidad, rejilla dinámica, sala con
+  muebles, espacio libre y búsqueda de posición junto a un mueble.
+- `src/scene25d.js`: el Modelo 2 camina en la sala escalado por
+  profundidad, ordenado frente/detrás de los muebles según su z,
+  con los pies anclados al punto del suelo proyectado y la fase
+  de marcha avanzando con la distancia recorrida (zancada
+  ampliada a 85 px fuente) para no deslizarse. Cruza frente a la
+  mesa de centro, pasa detrás de ella y se detiene junto al sofá
+  en el punto que devuelve `findSpot`, donde saluda. Paredes,
+  ventana y cuadro agregados en la integración porque la rama no
+  los dibujaba.
+- Demo vertical de 14 s: `motor-animacion-2d-modelo2-sala.mp4`.
+  Pruebas: `tools/test-sala-modelo2.mjs` (destino libre, frente/
+  detrás de la mesa, escala por profundidad, ancla de pies,
+  determinismo). Limitaciones: el personaje sigue frontal al
+  caminar en diagonal (sin vista de perfil ni giro), los muebles
+  son cajas con detalles frontales y la estantería/lámpara quedan
+  recortadas en los bordes con esta focal.

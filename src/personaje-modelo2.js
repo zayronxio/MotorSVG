@@ -158,15 +158,15 @@ export function formaEnPoseModelo2(pose, alpha = 0.95) {
 // saludo, caminata larga (pantalón reaccionando), pose de la
 // referencia (pierna flexionada atrás + saludo, como la primera
 // figura) y cierre en reposo.
-export function poseModelo2(t) {
+export function poseModelo2(t, { zancada = 46, caminata = null, saludo = null } = {}) {
   const sk = buildSkeleton2();
   const b = (id) => sk.get(id);
-  const waveAmt = clamp(
+  const waveAmt = saludo ?? clamp(
     smoothstep(1.2, 1.9, t) * (1 - smoothstep(3.2, 3.7, t)), 0, 1);
-  const legDemo = smoothstep(3.7, 4.3, t) * (1 - smoothstep(8.2, 8.7, t));
+  const legDemo = caminata ?? (smoothstep(3.7, 4.3, t) * (1 - smoothstep(8.2, 8.7, t)));
   // Flexión de rodilla para ver el nodo nuevo empujando el lateral:
   // la pierna cercana se levanta flexionada, rodilla hacia afuera.
-  const refPose = easeInOut(smoothstep(8.7, 9.4, t) * (1 - smoothstep(10.6, 11.3, t)));
+  const refPose = caminata != null ? 0 : easeInOut(smoothstep(8.7, 9.4, t) * (1 - smoothstep(10.6, 11.3, t)));
   const breathe = Math.sin(t * 2.1) * 0.016;
   b('chest').setAngle(breathe - 0.04 * waveAmt);
   b('spine').setAngle(-breathe * 0.6);
@@ -182,7 +182,7 @@ export function poseModelo2(t) {
   const gaitF = gaitState((t - 3.7) / 1.15 + 0.5);
   const bobWalk = legDemo * (5 + 7 * Math.abs(Math.cos(walkPhase)));
   const footTarget = (ank, gait) => V.lerp([ank[0], ank[1]],
-    [ank[0] + gait.xNorm * 46, ank[1] - gait.liftNorm * 78 - bobWalk],
+    [ank[0] + gait.xNorm * zancada, ank[1] - gait.liftNorm * 78 - bobWalk],
     easeInOut(legDemo));
   let legFlex = solveTwoBoneIK(b('hipN'), b('kneeN'), P.ankN,
     footTarget(P.ankN, gaitN), 1, ANATOMICAL_LIMITS.rodilla);
@@ -316,8 +316,8 @@ function buildSkinMeshes(sk) {
 // Ropa en SVG con curvas dinámicas. Devuelve nodos, segmentos y
 // contornos muestreados del top, las mangas, la pelvis y cada
 // pierna del pantalón, para dibujar y para probar.
-export function ropaCurvasModelo2(t) {
-  const pose = poseModelo2(t);
+export function ropaCurvasModelo2(t, poseOpts) {
+  const pose = poseModelo2(t, poseOpts);
   const { sk, bobY, gaitN, gaitF } = pose;
   const b = (id) => sk.get(id);
   const J = articulacionesModelo2(pose);
@@ -559,8 +559,8 @@ function handDraw(wrist, elbow, waveAmt, far) {
   return out;
 }
 
-export function frameDrawListModelo2(t, { forma = null, nodos = null } = {}) {
-  const ropa = ropaCurvasModelo2(t);
+export function frameDrawListModelo2(t, { forma = null, nodos = null, poseOpts = null } = {}) {
+  const ropa = ropaCurvasModelo2(t, poseOpts ?? undefined);
   const { pose, J } = ropa;
   const { sk, waveAmt, legDemo, gaitN, gaitF, bobY } = pose;
   const skin = buildSkinMeshes(sk);
