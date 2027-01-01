@@ -25,11 +25,7 @@
 //
 // Todo es función pura de las posiciones: determinista.
 
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const smoothstep = (a, b, x) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
+import { clamp, smoothstep } from './engine.js';
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
 const mul = (a, s) => [a[0] * s, a[1] * s];

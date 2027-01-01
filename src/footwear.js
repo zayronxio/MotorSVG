@@ -20,11 +20,7 @@
 //
 // Todo es función pura de la fase de marcha: determinista.
 
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-const smoothstep = (a, b, x) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
+import { clamp, smoothstep } from './engine.js';
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // Fracción del ciclo en apoyo (stance). El resto es balanceo (swing).

@@ -8,15 +8,18 @@ import { Camera25D } from './camera25d.js';
 import { Room25D } from './room25d.js';
 import { frameDrawListModelo2 } from './personaje-modelo2.js';
 import { clamp, smoothstep, easeInOut } from './engine.js';
+import { buscarRuta, huellas, sobreCaminable, validarEscena } from './collision25d.js';
 
-export const W = 1080, H = 1920, FPS = 30, DURATION = 14;
+export const W = 1080, H = 1920, FPS = 30, DURATION = 15;
 const Y_OFF = 120; // baja la sala en el lienzo vertical
 const ALTURA_MUNDO = 320; // altura del personaje en unidades de sala
 const ALTURA_FUENTE = 1440; // px que ocupa en su lienzo propio
 const ANCLA_FUENTE = [540, 1695]; // suela en el lienzo del Modelo 2
 const ZANCADA = 85; // px fuente de amplitud de paso en la sala
 
+let _salaCache = null;
 export function crearSala() {
+  if (_salaCache) return _salaCache;
   const camera = new Camera25D({
     width: W, height: H, position: { x: 0, y: 240, z: -500 },
     pitch: 0.16, focalLength: 1850,
@@ -24,26 +27,33 @@ export function crearSala() {
   const room = new Room25D();
   // Destino junto al sofá con la búsqueda de la propia sala.
   const spot = room.findSpot(camera, { near: 'sofa', offset: [255, -170] });
-  return { camera, room, spot };
+  _salaCache = { camera, room, spot, ruta: null };
+  return _salaCache;
 }
 
-// Ruta: entra por la izquierda, cruza frente a la mesa de centro,
-// pasa detrás de ella y se detiene junto al sofá.
-export function rutaSala(spot) {
-  const pts = [
-    { x: -130, z: 250 },
-    { x: 60, z: 350 },
-    { x: 40, z: 500 },
-    { x: spot.world.x, z: spot.world.z },
-  ];
+// Ruta con colisión: entra por la izquierda, cruza la alfombra
+// (caminable, no bloquea), rodea la mesa sin empalmar su huella,
+// se detiene junto al sofá y luego rodea sofá y lámpara hasta
+// quedar detrás del sofá. Ningún tramo atraviesa un bloqueante.
+export function rutaSala(spot, room = new Room25D()) {
+  if (_salaCache && room === _salaCache.room && _salaCache.ruta) return _salaCache.ruta;
+  const inicio = { x: -310, z: 240 };
+  const juntoSofa = { x: spot.world.x, z: spot.world.z };
+  const trasSofa = { x: 0, z: 880 };
+  const leg1 = buscarRuta(room, inicio, juntoSofa) || [inicio, juntoSofa];
+  const leg2 = buscarRuta(room, juntoSofa, trasSofa) || [juntoSofa];
+  const pts = [...leg1, ...leg2.slice(1)];
   const segs = [];
-  let total = 0;
+  let total = 0, distJuntoSofa = 0;
   for (let i = 0; i < pts.length - 1; i++) {
     const len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
     segs.push({ a: pts[i], b: pts[i + 1], len, start: total });
     total += len;
+    if (i < leg1.length - 1) distJuntoSofa = total;
   }
-  return { pts, segs, total };
+  const ruta = { pts, segs, total, distJuntoSofa, leg1, leg2 };
+  if (_salaCache && room === _salaCache.room) _salaCache.ruta = ruta;
+  return ruta;
 }
 
 export function puntoEnRuta(ruta, dist) {
@@ -64,14 +74,23 @@ export const DIST_CICLO = (2 * ZANCADA / (0.62 * 1.15))
   * (ALTURA_MUNDO / ALTURA_FUENTE) * 1.15;
 
 export function estadoEnSala(t) {
-  const { spot } = crearSala();
-  const ruta = rutaSala(spot);
-  const camina = smoothstep(1.0, 1.5, t) * (1 - smoothstep(8.6, 9.1, t));
-  const avance = easeInOut(clamp((t - 1.0) / 8.0, 0, 1));
-  const dist = avance * ruta.total;
+  const { room, spot } = crearSala();
+  const ruta = rutaSala(spot, room);
+  // Dos tramos con pausa junto al sofá: 1-6.5 s y 8-12.5 s.
+  const f1 = easeInOut(clamp((t - 1.0) / 5.5, 0, 1));
+  const f2 = easeInOut(clamp((t - 8.0) / 4.5, 0, 1));
+  const dist = f1 * ruta.distJuntoSofa + f2 * (ruta.total - ruta.distJuntoSofa);
   const pos = puntoEnRuta(ruta, dist);
-  const saluda = smoothstep(10.0, 10.6, t) * (1 - smoothstep(12.4, 13.0, t));
-  return { pos, dist, camina, saluda, ruta, spot };
+  const camina = Math.max(
+    smoothstep(1.0, 1.4, t) * (1 - smoothstep(6.2, 6.6, t)),
+    smoothstep(8.0, 8.4, t) * (1 - smoothstep(12.2, 12.6, t)),
+  );
+  const saluda = smoothstep(13.0, 13.5, t) * (1 - smoothstep(14.4, 14.9, t));
+  return {
+    pos, dist, camina, saluda, ruta, spot,
+    sobre: sobreCaminable(room, pos.x, pos.z),
+    escenaValida: validarEscena(room).ok,
+  };
 }
 
 const proj = (camera, p) => {
@@ -241,6 +260,26 @@ export function frameSalaModelo2(t) {
   items.push({ z: estado.pos.z, draw: personaje.draw });
   items.sort((a, b) => b.z - a.z);
   for (const item of items) draw.push(...item.draw);
+  // Huellas de colisión visibles al inicio y al rodear el sofá:
+  // rojo bloquea, verde caminable (alfombra).
+  if (t < 3.2 || (t > 7.6 && t < 10.5)) {
+    for (const h of huellas(room)) {
+      const pts = [
+        { x: h.minX, y: 2, z: h.minZ }, { x: h.maxX, y: 2, z: h.minZ },
+        { x: h.maxX, y: 2, z: h.maxZ }, { x: h.minX, y: 2, z: h.maxZ },
+      ].map((p) => proj(camera, p));
+      draw.push({
+        type: 'poly', pts,
+        fill: h.walkable ? [90, 180, 110, 90] : [220, 70, 60, 90],
+        stroke: h.walkable ? [60, 150, 85, 255] : [200, 45, 40, 255], width: 3,
+      });
+    }
+    // Ruta calculada sobre el suelo.
+    const rutaPts = estado.ruta.pts.map((p) => proj(camera, { x: p.x, y: 3, z: p.z }));
+    for (let i = 0; i < rutaPts.length - 1; i++) {
+      draw.push({ type: 'line', pts: [rutaPts[i], rutaPts[i + 1]], stroke: [40, 90, 200, 255], width: 5 });
+    }
+  }
 
   draw.push({
     type: 'text', x: W / 2, y: 130, str: 'Modelo 2 en la sala 2.5D',
@@ -248,14 +287,15 @@ export function frameSalaModelo2(t) {
   });
   draw.push({
     type: 'text', x: W / 2, y: 188,
-    str: 'cámara con focal · escala y orden por profundidad',
+    str: 'colisión: huellas que no se empalman · alfombra caminable',
     size: 32, fill: [130, 100, 90, 255], align: 'center',
   });
-  const fase = t < 1 ? 'Reposo en la sala'
-    : t < 4.2 ? 'Camina frente a la mesa'
-      : t < 9.1 ? 'Pasa detrás de la mesa, hacia el sofá'
-        : t < 10 ? 'Se detiene junto al sofá'
-          : t < 13 ? 'Saluda desde el fondo' : 'Cierre en reposo';
+  const fase = t < 1 ? 'Rojo bloquea, verde se camina'
+    : t < 4 ? 'Cruza la alfombra y rodea la mesa'
+      : t < 6.6 ? 'Junto al sofá, sin atravesar'
+        : t < 8 ? 'Pausa junto al sofá'
+          : t < 12.6 ? 'Rodea sofá y lámpara'
+            : t < 13 ? 'Detrás del sofá' : 'Saluda tras rodear los muebles';
   draw.push({
     type: 'poly',
     pts: [[90, 1690], [W - 90, 1690], [W - 90, 1814], [90, 1814]],
@@ -267,7 +307,7 @@ export function frameSalaModelo2(t) {
   });
   draw.push({
     type: 'text', x: W / 2, y: 1798,
-    str: `z ${Math.round(estado.pos.z)} · escala ${personaje.screen.scale.toFixed(2)}`,
+    str: `z ${Math.round(estado.pos.z)}${estado.sobre ? ' · sobre la alfombra' : ''} · sin empalmar huellas`,
     size: 30, fill: [245, 220, 210, 255], align: 'center',
   });
   return draw;

@@ -29,7 +29,9 @@ for i, frame in enumerate(data["frames"]):
         t = d["type"]
         if t == "poly":
             pts = [(x * SS, y * SS) for x, y in d["pts"]]
-            dr.polygon(pts, fill=col(d["fill"]))
+            dr.polygon(pts, fill=col(d["fill"]),
+                       outline=col(d["stroke"]) if d.get("stroke") else None,
+                       width=int(d.get("width", 2) * SS))
         elif t == "line":
             pts = [(x * SS, y * SS) for x, y in d["pts"]]
             w = int(d["width"] * SS)

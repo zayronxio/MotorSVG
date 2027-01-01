@@ -12,9 +12,9 @@ ok('findSpot deja el destino junto al sofá en punto libre',
   room.isPointFree(spot.world.x, spot.world.z));
 
 const inicio = estadoEnSala(0.5);
-const frente = estadoEnSala(3.5);
-const detras = estadoEnSala(7.5);
-const fin = estadoEnSala(9.5);
+const frente = estadoEnSala(2.0);
+const detras = estadoEnSala(7.0);
+const fin = estadoEnSala(7.0);
 ok('cruza frente a la mesa (z menor que la mesa)',
   frente.pos.z < room.getFurniture('mesa').z);
 ok('pasa detrás de la mesa (z mayor que la mesa)',
@@ -23,7 +23,7 @@ ok('termina junto al sofá en el punto de findSpot',
   Math.abs(fin.pos.x - spot.world.x) < 1 && Math.abs(fin.pos.z - spot.world.z) < 1);
 
 const pInicio = personajeEnSala(camera, inicio.pos, 0.5, inicio);
-const pFin = personajeEnSala(camera, fin.pos, 9.5, fin);
+const pFin = personajeEnSala(camera, fin.pos, 7.0, fin);
 ok('escala menor al alejarse (profundidad)',
   pFin.screen.scale < pInicio.screen.scale * 0.85);
 ok('pies anclados al suelo proyectado',
