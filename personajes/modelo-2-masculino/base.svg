@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="400" height="800">
+  <!-- Plantilla base Equivalente Masculino (Propuesta) -->
+  <g id="layer-cabello-fondo">
+    <path d="M172,95 C172,68 228,68 228,95 L226,112 L174,112 Z" fill="#3B1818"/>
+  </g>
+  <g id="layer-piel">
+    <!-- Cabeza y cuello -->
+    <ellipse cx="200" cy="112" rx="26" ry="33" fill="#E89B80"/>
+    <rect x="188" y="142" width="24" height="24" fill="#E89B80"/>
+    <!-- Brazos -->
+    <path id="piel-brazo-izq" d="M140,178 L118,296 L136,300 L156,188 Z" fill="#E89B80"/>
+    <path id="piel-brazo-der" d="M260,178 L282,296 L264,300 L244,188 Z" fill="#E89B80"/>
+    <!-- Tobillos -->
+    <rect x="168" y="690" width="16" height="34" fill="#E89B80"/>
+    <rect x="216" y="690" width="16" height="34" fill="#E89B80"/>
+  </g>
+  <g id="layer-ropa-top">
+    <path d="M138,170 Q200,164 262,170 L250,275 L150,275 Z" fill="#3B7A9E"/>
+  </g>
+  <g id="layer-ropa-pantalon">
+    <path d="M152,272 L248,272 L244,695 L212,695 L200,425 L188,695 L156,695 Z" fill="#E5DCD8"/>
+  </g>
+  <g id="layer-calzado">
+    <path d="M162,722 L188,722 L190,742 L154,742 Z" fill="#C85A4E"/>
+    <path d="M212,722 L238,722 L246,742 L210,742 Z" fill="#C85A4E"/>
+  </g>
+  <g id="layer-pivotes" opacity="0.85">
+    <circle id="pivot-cabeza" cx="200" cy="112" r="4" fill="#00FF00"/>
+    <circle id="pivot-cuello" cx="200" cy="155" r="4" fill="#00FF00"/>
+    <circle id="pivot-hombro-izq" cx="148" cy="182" r="4" fill="#00FF00"/>
+    <circle id="pivot-hombro-der" cx="252" cy="182" r="4" fill="#00FF00"/>
+    <circle id="pivot-codo-izq" cx="134" cy="238" r="4" fill="#00FF00"/>
+    <circle id="pivot-codo-der" cx="266" cy="238" r="4" fill="#00FF00"/>
+    <circle id="pivot-muneca-izq" cx="127" cy="298" r="4" fill="#00FF00"/>
+    <circle id="pivot-muneca-der" cx="273" cy="298" r="4" fill="#00FF00"/>
+    <circle id="pivot-pelvis" cx="200" cy="310" r="4" fill="#00FF00"/>
+    <circle id="pivot-cadera-izq" cx="176" cy="318" r="4" fill="#00FF00"/>
+    <circle id="pivot-cadera-der" cx="224" cy="318" r="4" fill="#00FF00"/>
+    <circle id="pivot-rodilla-izq" cx="174" cy="505" r="4" fill="#00FF00"/>
+    <circle id="pivot-rodilla-der" cx="226" cy="505" r="4" fill="#00FF00"/>
+    <circle id="pivot-tobillo-izq" cx="176" cy="695" r="4" fill="#00FF00"/>
+    <circle id="pivot-tobillo-der" cx="224" cy="695" r="4" fill="#00FF00"/>
+  </g>
+</svg>
