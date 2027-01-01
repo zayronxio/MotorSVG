@@ -18,7 +18,7 @@
 //      sus vértices tras la deformación.
 //
 // Todo es función pura de la malla y la pose: determinista.
-import { V, clamp, smoothstep, dqBlend } from './engine.js';
+import { V, clamp, smoothstep, dqBlend, smoothQuadPoints } from './engine.js';
 
 // ---------- Pesos editables ----------
 export function normalizeWeights(weights) {
@@ -364,7 +364,7 @@ export function skinMeshAdvanced(mesh, flexInfo = [], opts = {}) {
         const c = mesh.vertices[i].color;
         col[0] += c[0] / 4; col[1] += c[1] / 4; col[2] += c[2] / 4; col[3] += c[3] / 4;
       }
-      draw.push({ type: 'poly', pts: q.map((i) => points[i]), fill: col });
+      draw.push({ type: 'poly', pts: smoothQuadPoints(mesh, points, q), fill: col });
     }
   }
   return { draw, deformed: points, bindArea, area, volumeRatio: bindArea ? area / bindArea : 1 };

@@ -240,7 +240,11 @@ export function buildStripMesh({
     const normal = V.perp(dir);
     const n = ringsPerBone;
     for (let i = (segIdx === 0 ? 0 : 1); i <= n; i++) {
-      const f = i / n;
+      // Contorno curvo (issue #10.5): anillos concentrados cerca de
+      // los extremos del segmento (articulaciones), donde la flexión
+      // facetaba los quads rectos; el centro queda más espaciado.
+      const u = i / n;
+      const f = u - Math.sin(u * Math.PI * 2) / (Math.PI * 2) * 0.45;
       const center = V.lerp(seg.from, seg.to, f);
       const sGlobal = (acc + segLen * f) / totalLen;
       // Pesos: cerca del inicio del segmento manda el hueso anterior,
@@ -286,6 +290,32 @@ export function buildStripMesh({
     }
   }
   return { vertices, quads, rings, cols };
+}
+
+// Punto Catmull-Rom entre p1 y p2 con vecinos p0/p3 (issue #10.5).
+export function catmullRomPoint(p0, p1, p2, p3, t) {
+  const t2 = t * t, t3 = t2 * t;
+  return [0, 1].map((k) => 0.5 * (
+    2 * p1[k] + (-p0[k] + p2[k]) * t
+    + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2
+    + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3));
+}
+// Polígono de un quad con bordes longitudinales curvos: subdivide
+// cada borde entre anillos con Catmull-Rom usando los anillos
+// vecinos de la misma columna. Extremos exactos, determinista.
+export function smoothQuadPoints(mesh, points, quad, sub = 2) {
+  const C = mesh.cols.length;
+  const r = Math.floor(quad[0] / C), c = quad[0] % C;
+  const colPt = (ring, col) => points[clamp(ring, 0, mesh.rings.length - 1) * C + col];
+  const edge = (col, forward) => {
+    const pts = [];
+    for (let j = 0; j < sub; j++) {
+      const t = j / sub;
+      pts.push(catmullRomPoint(colPt(r - 1, col), colPt(r, col), colPt(r + 1, col), colPt(r + 2, col), t));
+    }
+    return forward ? pts : pts.reverse();
+  };
+  return [...edge(c, true), colPt(r + 1, c), ...edge(c + 1, false).slice(1), colPt(r, c + 1)];
 }
 
 // Deforma la malla. flexInfo: [{sJoint, flex}] flexión firmada en cada

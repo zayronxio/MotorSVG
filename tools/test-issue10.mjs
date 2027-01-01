@@ -1,5 +1,5 @@
 // Issue #10: mejoras visuales y anatómicas en piel y ropa, por partes.
-import { Skeleton, buildStripMesh, V } from '../src/engine.js';
+import { Skeleton, buildStripMesh, V, smoothQuadPoints, catmullRomPoint } from '../src/engine.js';
 import { deformGarmentPart, garmentMarginFloor, directionalFold, tensionFocus } from '../src/clothing.js';
 import { correctiveLocal, CORRECTIVE_PRESETS } from '../src/advanced-deformation.js';
 import { FreeEdge, freeEdgeChains } from '../src/physics.js';
@@ -82,5 +82,27 @@ check('issue10.1 sin innerHalfAt no hay piso', garmentMarginFloor(sleevePart(fal
   check('issue10.4 inercia concentrada en el borde, no en la raíz', endMoved > startMoved + 1 && startMoved < 0.01);
   // Determinismo de la demo con mangas/faldón con inercia.
   check('issue10.4 demo determinista con bordes libres', JSON.stringify(frameDrawList(2.4)) === JSON.stringify(frameDrawList(2.4)));
+}
+// 5. Contorno curvo en articulaciones.
+{
+  const part = sleevePart(false);
+  const rings = part.mesh.rings;
+  const gapNearJoint = Math.abs(rings[19].sGlobal - rings[18].sGlobal);
+  const gapCenter = Math.abs(rings[10].sGlobal - rings[9].sGlobal);
+  check('issue10.5 anillos concentrados cerca de la junta', gapNearJoint < gapCenter * 0.8);
+  check('issue10.5 Catmull-Rom pasa por los extremos',
+    V.len(V.sub(catmullRomPoint([0,0],[10,0],[20,10],[30,10],0),[10,0]))<1e-9
+    && V.len(V.sub(catmullRomPoint([0,0],[10,0],[20,10],[30,10],1),[20,10]))<1e-9);
+  const { deformed } = deformGarmentPart(part, [{ sJoint: 0.5, flex: -2.4, innerSign: -1 }]);
+  const C = part.mesh.cols.length;
+  const quad = part.mesh.quads.find(q => Math.abs(part.mesh.vertices[q[0]].sGlobal - 0.45) < 0.03 && part.mesh.vertices[q[0]].side === -1);
+  const pts = smoothQuadPoints(part.mesh, deformed, quad);
+  check('issue10.5 quad subdividido con bordes curvos', pts.length > 4);
+  // El punto medio curvo se aparta de la cuerda recta en flexión.
+  const a = deformed[quad[0]], b = deformed[quad[3]];
+  const midStraight = V.lerp(a, b, 0.5);
+  const deviation = Math.max(...pts.map(p => V.len(V.sub(p, midStraight))));
+  check('issue10.5 el contorno se curva, no es la cuerda', deviation > 0.5);
+  check('issue10.5 extremos del quad exactos', pts.some(p => V.len(V.sub(p, a)) < 1e-9) && pts.some(p => V.len(V.sub(p, b)) < 1e-9));
 }
 process.exit(fail ? 1 : 0);

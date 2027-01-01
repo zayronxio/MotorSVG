@@ -5,7 +5,7 @@
 // cerca de las articulaciones. Sin física secundaria (eso es Fase 4):
 // todo es función determinista de la pose actual, y con flexión cero la
 // prenda recupera exactamente su forma de reposo.
-import { V, clamp, smoothstep, dqBlend } from './engine.js';
+import { V, clamp, smoothstep, dqBlend, smoothQuadPoints } from './engine.js';
 import { preventFolds } from './advanced-deformation.js';
 
 // Una zona cubre un tramo s∈[from,to] de la prenda.
@@ -189,7 +189,7 @@ export function deformGarmentPart(part, flexInfo = [], opts = {}) {
     if (overlay > 0 && zone.color) {
       for (let k = 0; k < 3; k++) col[k] = col[k] * (1 - overlay * 0.38) + zone.color[k] * overlay * 0.38;
     }
-    draw.push({ type: 'poly', pts, fill: col });
+    draw.push({ type: 'poly', pts: smoothQuadPoints(mesh, deformed, q), fill: col });
     if (overlay > 0.02) {
       draw.push({
         type: 'line', pts: [pts[0], pts[1], pts[2], pts[3], pts[0]],
