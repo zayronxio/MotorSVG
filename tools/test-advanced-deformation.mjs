@@ -80,7 +80,9 @@ function armMesh() {
   const co = correctiveLocal(outer, info);
   check('correctivo codo: interior comprime', ci.widthScale < 0.85);
   check('correctivo codo: exterior estira', co.widthScale > 1.05);
-  check('correctivo codo: recogido interior hacia el pliegue', ci.tangentShift !== 0);
+  check('correctivo codo: recogido interior hacia el pliegue',
+    correctiveLocal({ sGlobal: 0.45, side: -1 }, info).tangentShift > 0
+    && ci.tangentShift === 0); // continuo: cero exacto en la junta
   check('correctivo sin flexión no actúa',
     correctiveLocal(inner, { ...info, flex: 0 }).widthScale === 1);
   check('activación satura en el rango anatómico',
@@ -157,7 +159,7 @@ function armMesh() {
     body.torso.vertices.some((v) => (v.rigidity || 0) >= 0.8)
     && body.armN.vertices.some((v) => v.sGlobal > 0.4 && v.sGlobal < 0.6
       && (v.rigidity || 0) <= 0.1));
-  check('chica: altura total corregida 4.95 H', near(FICHA.alturaTotalH, 4.95));
+  check('chica: altura total ajuste fino 4.70 H', near(FICHA.alturaTotalH, 4.70));
   const p1 = poseAt(2.0), p2 = poseAt(2.0);
   check('pose determinista con límites', p1.armFlex === p2.armFlex
     && Math.abs(p1.armFlex) <= ANATOMICAL_LIMITS.codo.maxFlex + 1e-9);

@@ -2,69 +2,70 @@
   "titulo": "Ficha antropométrica aproximada — personaje femenino de referencia",
   "unidad": "H",
   "unidad_definicion": "H equivale a la altura de la cabeza, desde la parte superior del cabello hasta el mentón.",
-  "nota": "Medidas estimadas visualmente a partir de la ilustración. Son parámetros iniciales de modelado, no mediciones anatómicas exactas. Corrección 2027-01-01 (MotorSVG 2.0): la altura total declarada originalmente (4.45 H) era inconsistente con los pivotes (tobillo a 4.65 H) más el calzado (0.30 H); la altura total geométrica correcta es 4.95 H. Se corrigió altura_total_H y la distribución vertical; pivotes y anchos no cambian.",
+  "nota": "Medidas estimadas visualmente a partir de la ilustración. Corrección de proporciones 2027-01-01: los pivotes originales generaban tamaños no deseados (tobillo a 4.65 H con total declarado 4.45 H, piernas 1.80 H, hombros pivote a pivote 1.38 H en el borde de la silueta, caderas pivote a pivote 0.96 H con muslos de 0.48 H). Se ajustaron pivotes y anchos para que el conjunto cierre en 4.45 H hasta la suela, con pivotes dentro de la silueta y segmentos que suman; ver correccion_proporciones con antes/después. Ajuste hombros/piernas/torso 2027-01-01: hombros con ancho similar a la cadera (silueta 1.10 H = cadera 1.10 H, pivotes 0.96 H), piernas más largas (1.75 H) y torso más compacto (1.32 H), manteniendo altura total 4.45 H; ver ajuste_hombros_piernas_torso. Ajuste fino 2027-01-01: hombros mas compactos para que el ancho visible hombro+manga iguale al de la cadera (1.10 H), curva de la cadera desde las rodillas con maximo 15% de H abajo del pivote y bajada pronunciada hacia 8% de H arriba del pivote, piernas 20% mas largas (2.10 H), torso 1.22 H y altura total nueva 4.70 H; ver ajuste_fino_hombros_cadera_piernas.",
   "proporciones_generales": {
-    "altura_total_H": 4.95,
-    "ancho_cabeza_cabello_H": 1.2,
-    "ancho_rostro_H": 0.76,
-    "ancho_hombros_H": 1.38,
-    "ancho_cintura_H": 0.92,
-    "ancho_caderas_H": 1.13,
-    "longitud_torso_y_pelvis_H": 1.55,
-    "longitud_piernas_hasta_tobillos_H": 2.35,
+    "altura_total_H": 4.7,
+    "ancho_cabeza_cabello_H": 1.02,
+    "ancho_rostro_H": 0.72,
+    "ancho_hombros_H": 1.1,
+    "ancho_cintura_H": 0.72,
+    "ancho_caderas_H": 1.1,
+    "longitud_torso_y_pelvis_H": 1.22,
+    "longitud_piernas_hasta_tobillos_H": 2.1,
     "altura_calzado_H": 0.3,
+    "suela_bajo_tobillo_H": 0.2,
     "altura_total_declarada_original_H": 4.45
   },
   "distribucion_vertical_porcentaje_altura_total": {
-    "cabeza_y_cabello": 20.2,
-    "cuello": 3.0,
-    "torso": 23.6,
-    "pelvis": 10.7,
-    "muslos": 19.2,
-    "pantorrillas": 17.2,
-    "calzado": 6.1
+    "cabeza_y_cabello": 21.3,
+    "cuello": 3.8,
+    "torso": 26.0,
+    "pelvis": 0.0,
+    "muslos": 22.3,
+    "pantorrillas": 22.3,
+    "calzado_bajo_tobillo": 4.3
   },
   "brazos": {
-    "brazo_superior_longitud_H": 0.72,
-    "brazo_superior_ancho_H": 0.23,
-    "codo_ancho_H": 0.21,
-    "antebrazo_longitud_H": 0.68,
-    "antebrazo_ancho_H": 0.19,
-    "muneca_ancho_H": 0.12,
-    "mano_longitud_H": 0.43,
-    "mano_ancho_H": 0.25,
-    "dedos_longitud_aproximada_H": 0.2
+    "brazo_superior_longitud_H": 0.67,
+    "brazo_superior_ancho_H": 0.2,
+    "codo_ancho_H": 0.18,
+    "antebrazo_longitud_H": 0.62,
+    "antebrazo_ancho_H": 0.16,
+    "muneca_ancho_H": 0.1,
+    "mano_longitud_H": 0.38,
+    "mano_ancho_H": 0.22,
+    "dedos_longitud_aproximada_H": 0.17
   },
   "piernas": {
-    "muslo_longitud_H": 0.95,
-    "muslo_ancho_H": 0.48,
-    "rodilla_ancho_H": 0.35,
-    "pantorrilla_longitud_H": 0.85,
-    "pantorrilla_ancho_H": 0.35,
-    "tobillo_ancho_H": 0.2,
+    "muslo_longitud_H": 1.05,
+    "muslo_ancho_H": 0.44,
+    "rodilla_ancho_H": 0.3,
+    "pantorrilla_longitud_H": 1.05,
+    "pantorrilla_ancho_H": 0.3,
+    "tobillo_ancho_H": 0.17,
     "pie_longitud_H": 0.42,
-    "pie_ancho_H": 0.4
+    "pie_ancho_H": 0.36
   },
   "torso_pelvis": {
-    "hombros_ancho_H": 1.38,
-    "pecho_ancho_H": 1.15,
-    "pecho_alto_H": 0.65,
-    "cintura_ancho_H": 0.92,
-    "abdomen_ancho_H": 0.95,
-    "abdomen_alto_H": 0.35,
-    "caderas_ancho_H": 1.13,
-    "pelvis_alto_H": 0.38
+    "hombros_ancho_H": 1.1,
+    "pecho_ancho_H": 0.91,
+    "pecho_alto_H": 0.5,
+    "cintura_ancho_H": 0.72,
+    "abdomen_ancho_H": 0.88,
+    "abdomen_alto_H": 0.28,
+    "caderas_ancho_H": 1.1,
+    "pelvis_alto_H": 0.3
   },
   "cabeza_rostro": {
-    "cabeza_con_cabello_ancho_H": 1.2,
-    "rostro_ancho_H": 0.76,
+    "cabeza_con_cabello_ancho_H": 1.02,
+    "rostro_ancho_H": 0.72,
     "rostro_alto_visible_H": 0.73,
-    "separacion_ojos_H": 0.18,
-    "ancho_cada_ojo_H": 0.17,
-    "alto_cada_ojo_H": 0.12,
-    "nariz_ancho_H": 0.09,
-    "boca_ancho_H": 0.25,
-    "orejas_alto_H": 0.22
+    "separacion_ojos_H": 0.17,
+    "ancho_cada_ojo_H": 0.16,
+    "alto_cada_ojo_H": 0.11,
+    "nariz_ancho_H": 0.08,
+    "boca_ancho_H": 0.23,
+    "orejas_alto_H": 0.2
   },
   "puntos_esqueleto_normalizados": {
     "unidad": "100 unidades = 1 H",
@@ -78,56 +79,56 @@
       100
     ],
     "hombro_izquierdo": [
-      -69,
-      115
+      -40,
+      118
     ],
     "hombro_derecho": [
-      69,
-      115
+      40,
+      118
     ],
     "codo_izquierdo": [
-      -85,
-      185
+      -44,
+      184
     ],
     "codo_derecho": [
-      85,
-      185
+      44,
+      184
     ],
     "muneca_izquierda": [
-      -82,
-      250
+      -42,
+      246
     ],
     "muneca_derecha": [
-      82,
-      250
+      42,
+      246
     ],
     "centro_pelvis": [
       0,
-      285
+      240
     ],
     "cadera_izquierda": [
-      -48,
-      285
+      -30,
+      240
     ],
     "cadera_derecha": [
-      48,
-      285
+      30,
+      240
     ],
     "rodilla_izquierda": [
-      -37,
-      380
+      -28,
+      345
     ],
     "rodilla_derecha": [
-      37,
-      380
+      28,
+      345
     ],
     "tobillo_izquierdo": [
-      -35,
-      465
+      -27,
+      450
     ],
     "tobillo_derecho": [
-      35,
-      465
+      27,
+      450
     ]
   },
   "apariencia": {
@@ -170,6 +171,208 @@
       "muslos",
       "pantorrillas",
       "zapatos"
+    ]
+  },
+  "correccion_proporciones": {
+    "fecha": "2027-01-01",
+    "motivo": "Pivotes originales generaban tamaños no deseados: altura inconsistente, piernas largas, hombros y caderas en el borde de la silueta.",
+    "antes": {
+      "altura_total_H": 4.95,
+      "tobillo_y_H": 4.65,
+      "hombros_pivote_a_pivote_H": 1.38,
+      "caderas_pivote_a_pivote_H": 0.96,
+      "brazo_superior_H": 0.72,
+      "antebrazo_H": 0.68,
+      "muslo_H": 0.95,
+      "pantorrilla_H": 0.85,
+      "ancho_cabello_H": 1.2,
+      "ancho_hombros_H": 1.38,
+      "ancho_cintura_H": 0.92,
+      "ancho_caderas_H": 1.13,
+      "compensacion_tobillo_px": 12
+    },
+    "despues": {
+      "altura_total_H": 4.45,
+      "tobillo_y_H": 4.25,
+      "hombros_pivote_a_pivote_H": 1.08,
+      "caderas_pivote_a_pivote_H": 0.76,
+      "brazo_superior_H": 0.67,
+      "antebrazo_H": 0.62,
+      "muslo_H": 0.8,
+      "pantorrilla_H": 0.75,
+      "ancho_cabello_H": 1.02,
+      "ancho_hombros_H": 1.22,
+      "ancho_cintura_H": 0.82,
+      "ancho_caderas_H": 1.04,
+      "compensacion_tobillo_px": 0
+    },
+    "reglas": [
+      "altura total = tobillo 4.25 H + suela 0.20 H bajo el tobillo; el alto del calzado 0.30 H se solapa con la pierna",
+      "pivotes de hombro y cadera dentro de la silueta (hombros 1.22 H, caderas 1.04 H)",
+      "segmentos declarados = distancia entre pivotes",
+      "torso 1.52 H y pierna 1.55 H equilibrados con cabeza de 1 H"
+    ]
+  },
+  "esqueleto_de_forma": {
+    "descripcion": "Sobreposicion anatomica NO articulable que define la silueta (cintura contorneada, cadera redondeada, pecho, cuello, muslos, pantorrillas, brazos). La piel y la ropa toman sus anchos de este contorno. Cada punto anatomico con equivalente de movimiento coincide exactamente con su pivote (aparejamiento); la forma sigue a los huesos al animar.",
+    "modulo": "src/body-shape.js",
+    "caderas_pivote_a_pivote_H": 0.6,
+    "caderas_pivote_a_pivote_antes_H": 0.76,
+    "estaciones_torso_y_semiancho_px_1H_300px": [
+      {
+        "y": 106,
+        "half": 90,
+        "zona": "base cuello"
+      },
+      {
+        "y": 118,
+        "half": 148,
+        "zona": "hombros del torso (con manga 1.10 H)"
+      },
+      {
+        "y": 142,
+        "half": 140,
+        "zona": "pecho alto"
+      },
+      {
+        "y": 164,
+        "half": 136,
+        "zona": "pecho 0.91 H"
+      },
+      {
+        "y": 188,
+        "half": 120,
+        "zona": "costillas"
+      },
+      {
+        "y": 208,
+        "half": 108,
+        "zona": "cintura contorneada 0.72 H"
+      },
+      {
+        "y": 220,
+        "half": 118,
+        "zona": "salida de la cintura"
+      },
+      {
+        "y": 232,
+        "half": 132,
+        "zona": "8% de H arriba del pivote: bajada pronunciada"
+      },
+      {
+        "y": 240,
+        "half": 146,
+        "zona": "altura del pivote de cadera"
+      },
+      {
+        "y": 255,
+        "half": 165,
+        "zona": "maximo cadera 1.10 H, 15% de H bajo el pivote"
+      },
+      {
+        "y": 272,
+        "half": 160,
+        "zona": "curva hacia el muslo"
+      },
+      {
+        "y": 292,
+        "half": 148,
+        "zona": "muslo"
+      },
+      {
+        "y": 315,
+        "half": 138,
+        "zona": "muslo"
+      },
+      {
+        "y": 345,
+        "half": 129,
+        "zona": "rodilla: ahi empieza la curva"
+      }
+    ],
+    "reglas": [
+      "pivotes de cadera mas juntos (0.60 H) sin estrechar la silueta: el ancho lo da el contorno de forma (1.10 H)",
+      "cintura 0.72 H mas estrecha que pecho 0.91 H y cadera 1.10 H",
+      "curva de la cadera desde las rodillas (y=345) progresiva hasta el maximo en y=255, 15% de H abajo del pivote (y=240); bajada mas pronunciada hacia y=232, 8% de H arriba del pivote",
+      "aparejamiento exacto pivote-punto anatomico verificado en reposo, saludo y caminata",
+      "muslos sin cruzarse al caminar (separacion lateral minima de centros 121 px)",
+      "hombro visible con manga 1.10 H = cadera visible 1.10 H; pivotes de hombro 0.80 H dentro de la silueta"
+    ]
+  },
+  "ajuste_hombros_piernas_torso": {
+    "fecha": "2027-01-01",
+    "motivo": "Pedido de Adolfo: los hombros también deben tener un ancho similar a la cadera, alargar las piernas y compactar el torso.",
+    "antes": {
+      "altura_total_H": 4.45,
+      "hombros_silueta_H": 1.22,
+      "hombros_pivote_a_pivote_H": 1.08,
+      "caderas_silueta_H": 1.1,
+      "torso_hombro_pelvis_H": 1.52,
+      "pierna_cadera_tobillo_H": 1.55,
+      "muslo_H": 0.8,
+      "pantorrilla_H": 0.75,
+      "pelvis_y": 270,
+      "rodilla_y": 350
+    },
+    "despues": {
+      "altura_total_H": 4.45,
+      "hombros_silueta_H": 1.1,
+      "hombros_pivote_a_pivote_H": 0.96,
+      "caderas_silueta_H": 1.1,
+      "torso_hombro_pelvis_H": 1.32,
+      "pierna_cadera_tobillo_H": 1.75,
+      "muslo_H": 0.88,
+      "pantorrilla_H": 0.87,
+      "pelvis_y": 250,
+      "rodilla_y": 338
+    },
+    "reglas": [
+      "altura total se mantiene en 4.45 H: se reparten 0.20 H del torso a las piernas (pelvis y=270 -> 250, tobillo sigue 4.25 H + suela 0.20 H)",
+      "silueta de hombros 1.10 H = silueta de cadera 1.10 H; pivotes de hombro 0.96 H dentro de la silueta, aparejados con el esqueleto de forma",
+      "cintura contorneada 0.76 H y cadera redondeada 1.10 H se conservan",
+      "zancada sin estirar la pierna ni compensar el tobillo; suela en apoyo en el suelo"
+    ]
+  },
+  "ajuste_fino_hombros_cadera_piernas": {
+    "fecha": "2027-01-01",
+    "motivo": "Pedido de Adolfo: compacta mas los hombros que quede igual a la cadera, curvas de la piel de la cadera desde las rodillas progresivamente con punto mas alto 15% abajo del pivote y bajada mas pronunciada hacia 8% arriba del pivote, alarga 20% mas las piernas. Porcentajes interpretados como % de H (0.15 H y 0.08 H).",
+    "antes": {
+      "altura_total_H": 4.45,
+      "hombros_pivote_a_pivote_H": 0.96,
+      "hombro_visible_con_manga_H": "mayor que la cadera (mangas fuera)",
+      "cadera_silueta_H": 1.1,
+      "cadera_maximo": "junto al pivote (y=252, pivote 250)",
+      "cintura_H": 0.76,
+      "torso_hombro_pelvis_H": 1.32,
+      "pierna_H": 1.75,
+      "muslo_H": 0.88,
+      "pantorrilla_H": 0.87,
+      "pelvis_y": 250,
+      "rodilla_y": 338,
+      "tobillo_y": 425
+    },
+    "despues": {
+      "altura_total_H": 4.7,
+      "hombros_pivote_a_pivote_H": 0.8,
+      "hombro_visible_con_manga_H": 1.1,
+      "cadera_silueta_H": 1.1,
+      "cadera_maximo": "y=255, 15% de H (0.15 H) abajo del pivote y=240",
+      "cadera_bajada": "y=232, 8% de H (0.08 H) arriba del pivote, semiancho 132 px (cae 33 px desde el maximo)",
+      "curva_inicio": "rodilla y=345, semiancho 129 px, progresiva 138/148/160 hasta 165 px",
+      "cintura_H": 0.72,
+      "torso_hombro_pelvis_H": 1.22,
+      "pierna_H": 2.1,
+      "muslo_H": 1.05,
+      "pantorrilla_H": 1.05,
+      "pelvis_y": 240,
+      "rodilla_y": 345,
+      "tobillo_y": 450
+    },
+    "reglas": [
+      "pierna 1.75 H x 1.20 = 2.10 H; torso compactado 1.32 -> 1.22 H, pero ya no cierra en 4.45 H sin aplastar el torso: altura total declarada 4.70 H (tobillo 4.50 + suela 0.20), cabeza 1 H intacta",
+      "ancho visible hombro+manga en reposo = ancho visible de cadera = 1.10 H, medido en el borde externo de la manga en el codo",
+      "maximo de cadera debajo del pivote, no en el pivote; pendiente de bajada hacia arriba mayor que hacia el muslo",
+      "zancada sin estirar la pierna ni compensar el tobillo; suela en apoyo en el suelo; muslos sin cruzarse"
     ]
   }
 }

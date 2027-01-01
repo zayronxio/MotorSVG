@@ -189,7 +189,9 @@ export function correctiveLocal(vertex, { sJoint, flex, innerSign, type = 'gener
     widthScale -= p.innerCompression * amount * gauss * sideAmt;
     widthScale -= p.crease * 0.35 * amount * Math.exp(-d * d * 4) * sideAmt;
     // Recogido: la piel interior se junta hacia la línea del pliegue
-    tangentShift = -Math.sign(vertex.sGlobal - sJoint || 1)
+    // Continuo en sJoint (tanh, no Math.sign): cero en la junta y
+    // recogido progresivo a ambos lados, sin salto que invierta anillos.
+    tangentShift = -Math.tanh((vertex.sGlobal - sJoint) / (p.falloff * 0.5))
       * p.gather * amount * gauss * sideAmt * 26;
   } else {
     // Exterior: estiramiento sobre la junta + bulto antes de ella
@@ -237,14 +239,29 @@ export function preserveVolume(mesh, deformed, targetArea, { maxCorrection = 0.1
 
 // Prevención de cruces: en cada anillo, las proyecciones laterales
 // deben mantener el orden de las columnas con una separación mínima.
-export function preventFolds(mesh, deformed, { minGap = 2 } = {}) {
+export function preventFolds(mesh, deformed, { minGap = 2, minLongGap = 0.5 } = {}) {
   const C = mesh.cols.length;
   const points = deformed.map((p) => [...p]);
+  // Tangente anatómica por anillo: dirección de reposo rotada por la
+  // transformación de sus huesos. No se deriva de los centros
+  // deformados, así un anillo cruzado/desplazado no tuerce el eje.
+  const tangents = mesh.rings.map((ring, r) => {
+    const a = mesh.rings[Math.max(0, r - 1)].center;
+    const b = mesh.rings[Math.min(mesh.rings.length - 1, r + 1)].center;
+    const bindT = V.norm(V.sub(b, a));
+    let sin = 0, cos = 0;
+    for (const w of ring.weights || []) {
+      const ang = w.bone.worldTransform().angle;
+      sin += Math.sin(ang) * w.weight; cos += Math.cos(ang) * w.weight;
+    }
+    return V.rot(bindT, Math.atan2(sin, cos));
+  });
   for (let r = 0; r < mesh.rings.length; r++) {
     const idx = Array.from({ length: C }, (_, c) => r * C + c);
-    const left = points[idx[0]], right = points[idx[C - 1]];
-    const axis = V.norm(V.sub(right, left));
-    if (!Number.isFinite(axis[0]) || V.len(V.sub(right, left)) < 1e-6) continue;
+    // Eje lateral anatómico: normal = perp(tangente), igual que en
+    // buildStripMesh. No se deriva de left->right deformado, así un
+    // anillo ya cruzado se corrige en vez de reforzar el cruce.
+    const axis = V.perp(tangents[r]);
     let prev = -Infinity;
     for (const i of idx) {
       const proj = V.dot(points[i], axis);
@@ -252,6 +269,18 @@ export function preventFolds(mesh, deformed, { minGap = 2 } = {}) {
         points[i] = V.add(points[i], V.mul(axis, prev + minGap - proj));
       }
       prev = Math.max(prev + minGap, V.dot(points[i], axis));
+    }
+    // Orden longitudinal: cada columna avanza respecto al anillo
+    // anterior a lo largo de la tangente; sin inversión de anillos.
+    if (r > 0) {
+      const t = tangents[r - 1];
+      for (let c = 0; c < C; c++) {
+        const i = r * C + c, j = (r - 1) * C + c;
+        const along = V.dot(V.sub(points[i], points[j]), t);
+        if (along < minLongGap) {
+          points[i] = V.add(points[i], V.mul(t, minLongGap - along));
+        }
+      }
     }
   }
   return points;
@@ -277,7 +306,10 @@ export function skinMeshAdvanced(mesh, flexInfo = [], opts = {}) {
     }
     // El ancho nunca colapsa ni se invierte: sin pliegues cruzados.
     widthScale = clamp(widthScale, 0.32, 1.65);
-    const tangent = V.perp(v.normal);
+    tangentShift = clamp(tangentShift, -30, 30);
+    // Tangente en sentido creciente de sGlobal: normal = perp(dir)
+    // en buildStripMesh, luego dir = -perp(normal).
+    const tangent = V.mul(V.perp(v.normal), -1);
     const local = V.add(
       V.add(v.center, V.mul(V.sub(v.bind, v.center), widthScale)),
       V.mul(tangent, tangentShift),

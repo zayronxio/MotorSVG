@@ -103,6 +103,7 @@ node tools/test-clothing.mjs      # zonas, recuperación, arrugas, determinismo
 node tools/test-physics.mjs       # inercia, asentamiento, colisión, determinismo
 node tools/test-footwear.mjs      # estados del calzado, contacto, sin deslizamiento
 node tools/test-advanced-deformation.mjs # 2.0: pesos, correctivos, volumen, límites IK
+node tools/test-body-shape.mjs   # esqueleto de forma, aparejamiento, cadera/cintura
 node tools/render.mjs /tmp/salida # frames.json + SVG de ejemplo
 python3 tools/raster.py /tmp/salida/frames.json /tmp/png
 ffmpeg -framerate 30 -i /tmp/png/frame-%04d.png -f lavfi \
@@ -202,14 +203,18 @@ la ruta que atacaría la fidelidad a la referencia.
 `src/personaje-chica.js` reconstruye la chica de la hoja de
 referencia desde la ficha de Adolfo
 (`personajes/chica-joven/ficha_chica_svg/especificacion.json`):
-pivotes normalizados (100 = 1 H, 1 H = 270 px), anchos de hombros
-1.38 H, cintura 0.92 H, caderas 1.13 H, rostro 0.76 H, ojos
-0.17×0.12 H, boca 0.25 H; chaqueta de mezclilla, camiseta blanca,
+pivotes normalizados (100 = 1 H, 1 H = 300 px), anchos de hombros
+1.10 H visible con manga (igual a la cadera), cintura 0.72 H, caderas 1.10 H, rostro 0.72 H, ojos
+0.16×0.11 H, boca 0.23 H; chaqueta de mezclilla, camiseta blanca,
 pantalón azul, tenis blancos con verde, cabello largo con física
 secundaria. Prueba de proporciones: `tools/test-chica.mjs`;
-render: `tools/render-chica.mjs`. Nota: la ficha declaraba altura
-total 4.45 H, inconsistente con sus pivotes (tobillo en 4.65 H,
-4.95 H con calzado); corregida a 4.95 H en MotorSVG 2.0 Fase 1.
+render: `tools/render-chica.mjs`. Corrección de proporciones
+2027-01-01: los pivotes originales generaban tamaños no deseados
+(tobillo a 4.65 H con total declarado 4.45 H, piernas 1.80 H,
+hombros y caderas pivote a pivote en el borde de la silueta);
+ajustados para cerrar en **4.45 H** hasta la suela, pivotes dentro
+de la silueta, segmentos que suman y sin compensación de tobillo
+en la caminata. Antes/después en la ficha.
 
 ## MotorSVG 2.0 (propuesta aprobada el 2027-01-01)
 
@@ -250,8 +255,9 @@ Archivos nuevos previstos: `advanced-deformation.js` (hecho),
   al flexionar, cadera y rodilla al caminar, con panel de pesos en
   la demo (color = hueso dominante, blanco = zona rígida).
 - Corrección de ficha: altura total 4.45 H declarada era
-  inconsistente con los pivotes (tobillo 4.65 H + calzado 0.30 H);
-  la altura geométrica es **4.95 H**, corregida en
+  inconsistente con los pivotes (tobillo 4.65 H); primero se
+  declaró 4.95 H y después se ajustaron pivotes y anchos para que
+  el conjunto cierre en **4.45 H** hasta la suela, en
   `especificacion.json`, `personaje-chica.js` y las pruebas.
 - Pruebas: `tools/test-advanced-deformation.mjs` (27 comprobaciones:
   pesos, suavizado, rigidez, correctivos, volumen, cruces, límites
@@ -264,3 +270,79 @@ formas esculpidas por pose; pesos editables por código/pincel, aún
 sin herramienta visual de pintado; volumen conservado por área de
 tira 2D, no volumen real; la ropa sigue con el sistema de zonas de
 la Fase 3 (tensión/compresión y colisiones son la 2.0 Fase 2).
+
+### Esqueleto de forma (sobreposición anatómica, 2027-01-01)
+
+A petición de Adolfo, además del esqueleto articulable de movimiento
+existe un **esqueleto de forma** (`src/body-shape.js`), más real y
+**no articulable**, que define la silueta del cuerpo: estaciones de
+contorno con curvas suaves para cuello, hombros, pecho, costillas,
+**cintura contorneada (0.76 H)**, abdomen, **cadera redondeada
+(1.10 H, máximo junto al pivote)**, muslos, pantorrillas y brazos. La
+piel y la ropa toman sus anchos de ese contorno (`smoothProfile`
+acotado, sin bultos inventados), así la forma no sale de rectas entre
+pivotes. Los **pivotes de cadera van más juntos: 0.60 H** pivote a
+pivote (antes 0.76 H; rodillas ±28, tobillos ±27), sin estrechar el
+cuerpo porque el ancho lo da el contorno. Los puntos de movimiento
+quedan **aparejados** con sus equivalentes anatómicos: cada pivote
+coincide exactamente con su punto de forma y la sobreposición se
+construye desde las posiciones actuales de los pivotes, siguiendo a
+los huesos al animar sin articularse sola. Pruebas:
+`tools/test-body-shape.mjs` (aparejamiento con error 0 en reposo,
+saludo y caminata; cintura mínimo y cadera máximo en su estación;
+muslos sin cruzarse, separación lateral mínima de centros 132 px;
+determinismo). Inspección visual: `tools/render-forma.mjs` (forma
+magenta/turquesa + pivotes rojos en el centro de cada anillo).
+Limitaciones: la forma es una guía de contorno 2D frontal, no anatomía
+3D; las estaciones se definen por personaje, aún sin editor visual; el
+contorno de extremidades es una cápsula por segmento, no una malla
+compartida con la piel.
+
+### Ajuste hombros/piernas/torso (2027-01-01)
+
+A petición de Adolfo («los hombros también deben tener un ancho
+similar a la cadera, alarga las piernas y compacta el torso»):
+silueta de hombros 1.22 -> **1.10 H**, igual que la cadera
+(1.10 H), con pivotes de hombro 1.08 -> 0.96 H dentro de la
+silueta y aparejados con el esqueleto de forma; torso
+hombro-pelvis 1.52 -> **1.32 H** (compacto, pelvis y=270 -> 250);
+pierna cadera-tobillo 1.55 -> **1.75 H** (muslo 0.88,
+pantorrilla 0.87, rodilla y=350 -> 338). La altura total se
+mantiene en **4.45 H**: se reparten 0.20 H del torso a las
+piernas, el tobillo sigue en 4.25 H + suela 0.20 H. Cintura
+contorneada (0.76 H) y cadera redondeada (1.10 H) se conservan;
+zancada sin estirar la pierna ni compensar el tobillo. Pruebas:
+`test-chica.mjs` y `test-body-shape.mjs` verifican hombros ≈
+cadera, pierna más larga, torso más compacto y aparejamiento.
+Sin subir a GitHub todavía, por instrucción de Adolfo.
+
+### Ajuste fino hombros/cadera/piernas (2027-01-01)
+
+A petición de Adolfo («compacta más los hombros que quede igual a
+la cadera, curvas de la piel de la cadera desde las rodillas
+progresivamente con punto más alto 15% abajo del pivote, bajada más
+pronunciada hacia 8% arriba del pivote, alarga 20% más las
+piernas»; porcentajes como % de H): hombros pivote a pivote
+0.96 -> **0.80 H** y ancho **visible hombro+manga en reposo =
+1.10 H**, igual al ancho visible de la cadera (antes las mangas
+salían fuera); curva de la cadera en el esqueleto de forma desde
+las **rodillas (y=345, semiancho 129 px)**, progresiva
+138/148/160 hasta el **máximo 165 px (1.10 H) en y=255, 15% de H
+(0.15 H) abajo del pivote de cadera (y=240)**, con **bajada más
+pronunciada hacia y=232, 8% de H (0.08 H) arriba del pivote**
+(semiancho 132 px, cae 33 px desde el máximo; pendiente hacia
+arriba mayor que hacia el muslo) y cintura contorneada 0.72 H. La
+piel y el pantalón siguen esa curva (máximo del muslo en
+s=0.071 de la pierna). Piernas **+20%: 1.75 -> 2.10 H** (muslo
+1.05, pantorrilla 1.05; rodilla y=345, tobillo y=450) y torso más
+compacto 1.32 -> **1.22 H** (pelvis y=240); ya no cierra en
+4.45 H sin aplastar el torso, así que la **altura total declarada
+pasa a 4.70 H** (tobillo 4.50 + suela 0.20), cabeza 1 H intacta.
+Zancada sin estirar ni compensar el tobillo, muslos sin cruzarse,
+aparejamiento exacto. Pruebas: `test-chica.mjs` y
+`test-body-shape.mjs` verifican hombro visible = cadera, máximo
+15% bajo el pivote, bajada al 8% arriba, curva progresiva desde
+la rodilla y pierna = 1.75 × 1.20. Inspección:
+`tools/render-ajuste-fino.mjs` (forma superpuesta, guías de la
+curva y panel de perfil de cadera). Sin subir a GitHub todavía,
+por instrucción de Adolfo.

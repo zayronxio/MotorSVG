@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
 <g id="skeleton" fill="none" stroke="red">
   <circle id="centroCabeza" cx="540.0" cy="435.0" r="6"/>
-  <circle id="cuello" cx="540.0" cy="570.0" r="6"/>
-  <circle id="hombroIzq" cx="353.7" cy="610.5" r="6"/>
-  <circle id="hombroDer" cx="726.3" cy="610.5" r="6"/>
-  <circle id="codoIzq" cx="310.5" cy="799.5" r="6"/>
-  <circle id="codoDer" cx="769.5" cy="799.5" r="6"/>
-  <circle id="munecaIzq" cx="318.6" cy="975.0" r="6"/>
-  <circle id="munecaDer" cx="761.4" cy="975.0" r="6"/>
-  <circle id="centroPelvis" cx="540.0" cy="1069.5" r="6"/>
-  <circle id="caderaIzq" cx="410.4" cy="1069.5" r="6"/>
-  <circle id="caderaDer" cx="669.6" cy="1069.5" r="6"/>
-  <circle id="rodillaIzq" cx="440.1" cy="1326.0" r="6"/>
-  <circle id="rodillaDer" cx="639.9" cy="1326.0" r="6"/>
-  <circle id="tobilloIzq" cx="445.5" cy="1555.5" r="6"/>
-  <circle id="tobilloDer" cx="634.5" cy="1555.5" r="6"/>
+  <circle id="cuello" cx="540.0" cy="585.0" r="6"/>
+  <circle id="hombroIzq" cx="420.0" cy="639.0" r="6"/>
+  <circle id="hombroDer" cx="660.0" cy="639.0" r="6"/>
+  <circle id="codoIzq" cx="408.0" cy="837.0" r="6"/>
+  <circle id="codoDer" cx="672.0" cy="837.0" r="6"/>
+  <circle id="munecaIzq" cx="414.0" cy="1023.0" r="6"/>
+  <circle id="munecaDer" cx="666.0" cy="1023.0" r="6"/>
+  <circle id="centroPelvis" cx="540.0" cy="1005.0" r="6"/>
+  <circle id="caderaIzq" cx="450.0" cy="1005.0" r="6"/>
+  <circle id="caderaDer" cx="630.0" cy="1005.0" r="6"/>
+  <circle id="rodillaIzq" cx="456.0" cy="1320.0" r="6"/>
+  <circle id="rodillaDer" cx="624.0" cy="1320.0" r="6"/>
+  <circle id="tobilloIzq" cx="459.0" cy="1635.0" r="6"/>
+  <circle id="tobilloDer" cx="621.0" cy="1635.0" r="6"/>
 </g>
 </svg>

@@ -6,6 +6,7 @@
 // todo es función determinista de la pose actual, y con flexión cero la
 // prenda recupera exactamente su forma de reposo.
 import { V, clamp, dqBlend } from './engine.js';
+import { preventFolds } from './advanced-deformation.js';
 
 // Una zona cubre un tramo s∈[from,to] de la prenda.
 // stiffness: 0 flexible .. 1 rígida (cuánto resiste compresión/estiramiento)
@@ -39,7 +40,7 @@ export function deformGarmentPart(part, flexInfo = [], opts = {}) {
     return boneTransforms.get(bone.id);
   };
 
-  const deformed = mesh.vertices.map((v) => {
+  const deformedRaw = mesh.vertices.map((v) => {
     const zone = zoneAt(zones, v.sGlobal);
     let widthScale = 1;
     let ripple = 0;      // desplazamiento normal de arruga (px en reposo)
@@ -60,13 +61,20 @@ export function deformGarmentPart(part, flexInfo = [], opts = {}) {
       // Arrugas: ondulación de la malla que crece con la flexión y con
       // la propiedad wrinkle de la zona; más marcada en el lado interior.
       const sideFactor = Math.sign(v.side) === innerSign ? 1 : 0.45;
-      ripple += Math.sin((v.sGlobal - sJoint) * 150) * 7.5
-        * zone.wrinkle * amount * gauss * sideFactor * (0.35 + Math.abs(v.side));
+      // Ripple modula el contorno: signo por lado (expande/contrae),
+      // no desplaza la sección en bloque; frecuencia sin aliasing.
+      ripple += Math.sin((v.sGlobal - sJoint) * 70) * 7.5
+        * zone.wrinkle * amount * gauss * sideFactor * v.side;
       // La tela se recoge hacia la articulación por dentro (pliegue).
-      bunch += -Math.sign(v.sGlobal - sJoint || 1) * 10
+      // Recogido continuo en sJoint (tanh, no Math.sign).
+      bunch += -Math.tanh((v.sGlobal - sJoint) / 0.07) * 10
         * zone.wrinkle * amount * gauss
         * (Math.sign(v.side) === innerSign ? 1 : 0.3);
     }
+    // widthScale acotado: flexiones acumuladas no invierten la malla.
+    widthScale = clamp(widthScale, 0.32, 1.65);
+    bunch = clamp(bunch, -14, 14);
+    ripple = clamp(ripple, -10, 10);
     const dir = tangentOf(mesh, v);
     let local = V.add(v.center, V.mul(V.sub(v.bind, v.center), widthScale));
     local = V.add(local, V.mul(v.normal, ripple));
@@ -75,6 +83,8 @@ export function deformGarmentPart(part, flexInfo = [], opts = {}) {
     const blended = items.length === 1 ? items[0].transform : dqBlend(items);
     return blended.apply(local);
   });
+  // Sin cruces laterales ni inversión longitudinal de anillos.
+  const deformed = preventFolds(mesh, deformedRaw);
 
   const draw = [];
   const C = mesh.cols.length;
@@ -95,7 +105,7 @@ export function deformGarmentPart(part, flexInfo = [], opts = {}) {
       const d = (sAvg - sJoint) / 0.14;
       const gauss = Math.exp(-d * d);
       shadeF -= 0.16 * zone.wrinkle * amount * gauss
-        * (0.5 + 0.5 * Math.sin((sAvg - sJoint) * 150 + Math.PI / 2));
+        * (0.5 + 0.5 * Math.sin((sAvg - sJoint) * 70 + Math.PI / 2));
     }
     col[0] *= shadeF; col[1] *= shadeF; col[2] *= shadeF;
     if (overlay > 0 && zone.color) {

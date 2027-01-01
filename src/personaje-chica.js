@@ -3,14 +3,43 @@
 //
 // Convención de la ficha: H = altura de la cabeza; puntos de esqueleto
 // normalizados con 100 unidades = 1 H, origen en el centro del eje de
-// la cabeza, Y hacia abajo. Aquí 1 H = 270 px y el origen se coloca en
-// (540, 300) del lienzo 1080×1920.
+// la cabeza, Y hacia abajo. Aquí 1 H = 300 px y el origen se coloca en
+// (540, 285) del lienzo 1080×1920.
 //
-// Corrección MotorSVG 2.0 (2027-01-01): la ficha declaraba altura
-// total 4.45 H, inconsistente con sus pivotes (tobillo en y=465,
-// 4.65 H) más el calzado (0.30 H). La altura total geométrica es
-// 4.95 H; se corrigió en especificacion.json, aquí y en las pruebas.
-// Pivotes y anchos no cambian.
+// Corrección de proporciones (2027-01-01): los pivotes originales
+// generaban tamaños no deseados —tobillo a 4.65 H con total declarado
+// 4.45 H, piernas de 1.80 H contra torso corto, hombros pivote a
+// pivote de 1.38 H (en el borde de la silueta, brazos fuera del
+// cuerpo) y caderas pivote a pivote de 0.96 H con muslos de 0.48 H
+// que se salían de la cadera—. Ahora el conjunto cierra en 4.45 H
+// hasta la suela: tobillo a 4.25 H + 0.20 H de suela bajo el tobillo
+// (el alto del calzado, 0.30 H, se solapa con la pierna y no se suma
+// entero). Pivotes dentro de la silueta, segmentos que suman y sin
+// compensación de tobillo en la caminata. Detalle antes/después en
+// la ficha (LEEME.md y especificacion.json).
+//
+// Ajuste hombros/piernas/torso (2027-01-01, pedido de Adolfo):
+// hombros con ancho similar a la cadera (silueta 1.22 -> 1.10 H,
+// igual que cadera 1.10 H; pivotes 1.08 -> 0.96 H dentro de la
+// silueta), piernas más largas (1.55 -> 1.75 H: muslo 0.88,
+// pantorrilla 0.87) y torso más compacto (hombro-pelvis 1.52 ->
+// 1.32 H). La altura total se mantiene en 4.45 H: se reparten
+// 0.20 H del torso a las piernas (pelvis y=270 -> 250, tobillo
+// sigue en 4.25 H + suela 0.20 H). Cintura contorneada 0.76 H y
+// cadera redondeada 1.10 H se conservan.
+//
+// Ajuste fino (2027-01-01, pedido de Adolfo): hombros más compactos
+// para que el ancho VISIBLE hombro+manga en reposo iguale al de la
+// cadera (1.10 H; antes las mangas salían fuera), curva de la piel
+// de la cadera que empieza en las rodillas y ensancha
+// progresivamente hasta su máximo 15% de H (0.15 H) ABAJO del
+// pivote de cadera, con bajada más pronunciada hacia el punto 8%
+// de H (0.08 H) ARRIBA del pivote, y piernas 20% más largas
+// (1.75 -> 2.10 H: muslo 1.05, pantorrilla 1.05). El torso se
+// compacta otro poco (1.32 -> 1.22 H, pelvis y=250 -> 240), pero
+// ya no cierra en 4.45 H sin aplastar el torso: la altura total
+// declarada pasa a 4.70 H (tobillo 4.50 H + suela 0.20 H), con la
+// cabeza de 1 H intacta.
 import {
   V, clamp, smoothstep, easeInOut, Skeleton, solveTwoBoneIK,
   buildStripMesh, totalAngle, ANATOMICAL_LIMITS,
@@ -21,47 +50,76 @@ import {
 import { Garment, garmentDrawList } from './clothing.js';
 import { SecondaryChain, ribbonPolygon } from './physics.js';
 import { gaitState, shoeDrawList } from './footwear.js';
+import {
+  createBodyShape, smoothProfile, torsoContour, torsoContourSides, bodyShapeDrawList,
+} from './body-shape.js';
 
 export const W = 1080, H = 1920, FPS = 30, DURATION = 12;
 
 // ---- Ficha (unidades: 100 = 1 H) ----
 export const FICHA = {
-  Hpx: 270,
-  origen: [540, 300],
-  alturaTotalH: 4.95,
+  Hpx: 300,
+  origen: [540, 285],
+  alturaTotalH: 4.70,
   alturaTotalDeclaradaOriginalH: 4.45,
   anchosH: {
-    cabello: 1.20, rostro: 0.76, hombros: 1.38, pecho: 1.15,
-    cintura: 0.92, caderas: 1.13,
-    brazoSuperior: 0.23, codo: 0.21, antebrazo: 0.19, muneca: 0.12,
-    manoLargo: 0.43, manoAncho: 0.25,
-    muslo: 0.48, rodilla: 0.35, pantorrilla: 0.35, tobillo: 0.20,
-    pieLargo: 0.42, pieAncho: 0.40, calzadoAlto: 0.30,
-    ojoAncho: 0.17, ojoAlto: 0.12, bocaAncho: 0.25,
+    cabello: 1.02, rostro: 0.72, hombros: 1.10, pecho: 0.91,
+    cintura: 0.72, caderas: 1.10,
+    brazoSuperior: 0.20, codo: 0.18, antebrazo: 0.16, muneca: 0.10,
+    manoLargo: 0.38, manoAncho: 0.22,
+    muslo: 0.44, rodilla: 0.30, pantorrilla: 0.30, tobillo: 0.17,
+    pieLargo: 0.42, pieAncho: 0.36, calzadoAlto: 0.30,
+    ojoAncho: 0.16, ojoAlto: 0.11, bocaAncho: 0.23,
   },
   // Pivotes normalizados de la ficha (x, y); 100 = 1 H.
   pivotes: {
     centroCabeza: [0, 50], cuello: [0, 100],
-    hombroIzq: [-69, 115], hombroDer: [69, 115],
-    codoIzq: [-85, 185], codoDer: [85, 185],
-    munecaIzq: [-82, 250], munecaDer: [82, 250],
-    centroPelvis: [0, 285],
-    caderaIzq: [-48, 285], caderaDer: [48, 285],
-    rodillaIzq: [-37, 380], rodillaDer: [37, 380],
-    tobilloIzq: [-35, 465], tobilloDer: [35, 465],
+    hombroIzq: [-40, 118], hombroDer: [40, 118],
+    codoIzq: [-44, 184], codoDer: [44, 184],
+    munecaIzq: [-42, 246], munecaDer: [42, 246],
+    centroPelvis: [0, 240],
+    caderaIzq: [-30, 240], caderaDer: [30, 240],
+    rodillaIzq: [-28, 345], rodillaDer: [28, 345],
+    tobilloIzq: [-27, 450], tobilloDer: [27, 450],
   },
 };
 const S = FICHA.Hpx / 100;               // px por unidad de ficha
 const U = (h) => h * FICHA.Hpx;          // H -> px
-const pt = ([x, y]) => [FICHA.origen[0] + x * S, FICHA.origen[1] + y * S];
+const ptRaw = ([x, y]) => [FICHA.origen[0] + x * S, FICHA.origen[1] + y * S];
+// Las coordenadas de dibujo del personaje se escribieron en el espacio
+// de la ficha original; pt() las remapea a las proporciones corregidas
+// (anclas Y: pivotes viejos -> nuevos; X: compresión suave hacia el eje
+// para que hombros, caderas y cabello queden dentro de la silueta).
+// Los pivotes de FICHA ya están en el espacio nuevo y van por ptRaw.
+// Solo se mueven pelvis (285 -> 240: torso compacto), rodilla
+// (380 -> 345) y tobillo (465 -> 450: pierna 20% más larga);
+// pecho y muñeca conservan su altura, así brazos y detalles no se
+// deforman.
+const Y_ANCLAS = [[-20, -20], [0, 0], [100, 100], [115, 118], [185, 184],
+  [250, 246], [285, 240], [380, 345], [465, 450], [520, 505]];
+const remapY = (y) => {
+  for (let i = 1; i < Y_ANCLAS.length; i++) {
+    if (y <= Y_ANCLAS[i][0]) {
+      const [y0, n0] = Y_ANCLAS[i - 1], [y1, n1] = Y_ANCLAS[i];
+      return n0 + (n1 - n0) * ((y - y0) / (y1 - y0));
+    }
+  }
+  return y - 15;
+};
+const remapX = (x) => {
+  const a = Math.abs(x);
+  const n = a <= 40 ? a * 0.9 : 36 + (a - 40) * 0.72;
+  return Math.sign(x) * n;
+};
+const pt = ([x, y]) => ptRaw([remapX(x), remapY(y)]);
 const PV = Object.fromEntries(
-  Object.entries(FICHA.pivotes).map(([k, v]) => [k, pt(v)]));
+  Object.entries(FICHA.pivotes).map(([k, v]) => [k, ptRaw(v)]));
 
 // Puntos derivados (interpolados sobre el eje, no en la ficha):
 // pecho y cintura a partir de torso 24% + pelvis 7% de la ficha.
 const P = {
   ...PV,
-  pecho: pt([0, 168]), cintura: pt([0, 232]),
+  pecho: ptRaw([0, 166]), cintura: ptRaw([0, 214]),
   // Der = lado cercano (derecha del espectador, saluda); Izq = lejano.
   shN: PV.hombroDer, elN: PV.codoDer, wrN: PV.munecaDer,
   shF: PV.hombroIzq, elF: PV.codoIzq, wrF: PV.munecaIzq,
@@ -70,6 +128,135 @@ const P = {
   pelvis: PV.centroPelvis, neck: PV.cuello, head: PV.centroCabeza,
 };
 export const PUNTOS = P;
+
+// ---- Esqueleto de forma (sobreposición anatómica, no articulable) ----
+// Define la silueta: cintura contorneada (0.72 H), cadera redondeada
+// (1.10 H) y hombros compactos cuyo ancho visible con manga iguala
+// al de la cadera (1.10 H).
+// Curva de la cadera (ajuste fino de Adolfo): la piel empieza a
+// ensanchar desde las RODILLAS (y=345, semiancho 129 px) y sube
+// progresivamente —138, 148, 160— hasta su máximo de 165 px
+// (1.10 H) en y=255, es decir 15% de H (0.15 H = 15 unidades)
+// ABAJO del pivote de cadera (y=240). Desde ahí la bajada hacia
+// arriba es más pronunciada: en y=232, 8% de H (0.08 H) ARRIBA del
+// pivote, el semiancho ya cayó a 132 px, y sigue cerrando hasta la
+// cintura contorneada (y=208, 108 px). El máximo ya no está en el
+// pivote, está debajo de él.
+// Los puntos anatómicos con equivalente de movimiento coinciden con
+// los pivotes (aparejamiento exacto): la forma se construye desde las
+// posiciones actuales de los pivotes y sigue a los huesos al animar.
+// Caderas pivote a pivote: 0.60 H, más juntas; la silueta de cadera
+// sigue ancha y redondeada porque la da el contorno de forma.
+export const CURVA_CADERA = {
+  pivoteY: 240,          // pivote de cadera, unidades de ficha
+  maxY: 255,             // pivote + 15% de H (0.15 H abajo)
+  bajadaY: 232,          // pivote - 8% de H (0.08 H arriba)
+  rodillaY: 345,         // la curva empieza en la rodilla
+  cinturaY: 208,
+  maxHalf: 165,          // 1.10 H de ancho total
+  bajadaHalf: 132,
+  rodillaHalf: 129,
+};
+export const FORMA = createBodyShape({
+  // y en unidades de ficha (100 = 1 H), half = semiancho en px.
+  torsoStations: [
+    { y: 106, half: 90 },    // base del cuello / trapecio
+    { y: 118, half: 148 },   // hombros del torso (con manga: 165)
+    { y: 142, half: 140 },   // pecho alto
+    { y: 164, half: 136 },   // pecho 0.91 H
+    { y: 188, half: 120 },   // costillas
+    { y: 208, half: 108 },   // cintura contorneada 0.72 H
+    { y: 220, half: 118 },   // salida de la cintura
+    { y: 232, half: 132 },   // 8% de H arriba del pivote: bajada
+    { y: 240, half: 146 },   // altura del pivote de cadera
+    { y: 255, half: 165 },   // máximo 1.10 H, 15% de H bajo el pivote
+    { y: 272, half: 160 },   // curva bajando hacia el muslo
+    { y: 292, half: 148 },
+    { y: 315, half: 138 },
+    { y: 345, half: 129 },   // rodilla: ahí empieza la curva
+  ],
+  limbStations: {
+    brazo: [[0, 36], [0.5, 32], [1, 27]],
+    antebrazo: [[0, 27], [0.5, 24], [1, 16]],
+    // Semiancho del muslo para que su borde externo siga la curva
+    // de la cadera: máximo a 0.14 del segmento (y=255).
+    muslo: [[0, 56], [0.14, 76], [0.3, 71], [0.5, 60], [0.71, 52], [1, 45]],
+    pantorrilla: [[0, 45], [0.3, 46], [0.7, 34], [1, 26]],
+  },
+});
+// Semiancho de forma en px para una y de ficha.
+export const formaHalf = (yFicha) => FORMA.halfWidthAt(yFicha);
+
+// Posiciones actuales de los pivotes de movimiento (pose de poseAt).
+export function articulacionesEnPose(pose) {
+  const { sk, bobY } = pose;
+  const b = (id) => sk.get(id);
+  const jp = (id) => { const p = b(id).jointPos(); return [p[0], p[1] + bobY]; };
+  const end = (id, bind) => {
+    const p = b(id).worldTransform().apply(bind);
+    return [p[0], p[1] + bobY];
+  };
+  return {
+    cabeza: jp('head'), cuello: jp('neck'), pecho: jp('chest'),
+    cintura: jp('spine'), pelvis: jp('pelvis'),
+    hombroDer: jp('shN'), codoDer: jp('elN'), munecaDer: end('elN', P.wrN),
+    hombroIzq: jp('shF'), codoIzq: jp('elF'), munecaIzq: end('elF', P.wrF),
+    caderaDer: jp('hipN'), rodillaDer: jp('kneeN'), tobilloDer: end('kneeN', P.ankN),
+    caderaIzq: jp('hipF'), rodillaIzq: jp('kneeF'), tobilloIzq: end('kneeF', P.ankF),
+  };
+}
+
+// Sobreposición de forma en la pose dada: contorno de torso siguiendo
+// a pelvis/columna/pecho, contornos de extremidades entre pivotes
+// aparejados y línea anatómica central. No se articula sola.
+export function formaEnPose(pose, alpha = 1) {
+  const J = articulacionesEnPose(pose);
+  const { sk, bobY } = pose;
+  const bind = (yFicha) => ptRaw([0, yFicha]);
+  // Cada altura del contorno sigue al hueso de su zona, con mezcla
+  // suave en las fronteras para que no se parta al flexionar.
+  const torsoPt = (p, xSigned) => {
+    const yFicha = (p[1] - FICHA.origen[1]) / S;
+    const pelvisT = sk.get('pelvis').worldTransform();
+    const spineT = sk.get('spine').worldTransform();
+    const chestT = sk.get('chest').worldTransform();
+    // Bajo el pivote, la curva de la cadera sigue al muslo de su
+    // lado (y cerca de la rodilla, a la pantorrilla), no a la
+    // pelvis: así no se despega de la pierna al caminar.
+    const hipT = sk.get(xSigned >= 0 ? 'hipN' : 'hipF').worldTransform();
+    const kneeT = sk.get(xSigned >= 0 ? 'kneeN' : 'kneeF').worldTransform();
+    let q;
+    if (yFicha > 300) q = V.lerp(hipT.apply(p), kneeT.apply(p), (yFicha - 300) / 45);
+    else if (yFicha > 245) q = hipT.apply(p);
+    else if (yFicha > 226) q = V.lerp(pelvisT.apply(p), hipT.apply(p), (yFicha - 226) / 19);
+    else if (yFicha > 196) q = V.lerp(spineT.apply(p), pelvisT.apply(p), (yFicha - 196) / 30);
+    else if (yFicha > 150) q = V.lerp(chestT.apply(p), spineT.apply(p), (yFicha - 150) / 46);
+    else q = chestT.apply(p);
+    return [q[0], q[1] + bobY];
+  };
+  const torsoSides = torsoContourSides(FORMA, {
+    y0: 106, y1: 345, samples: 60, centerX: 0,
+    transformPoint: ([x, y]) => torsoPt([FICHA.origen[0] + x, bind(y)[1]], x),
+  });
+  const limbs = [
+    { a: J.hombroDer, b: J.codoDer, stations: FORMA.limbStations.brazo },
+    { a: J.codoDer, b: J.munecaDer, stations: FORMA.limbStations.antebrazo },
+    { a: J.hombroIzq, b: J.codoIzq, stations: FORMA.limbStations.brazo },
+    { a: J.codoIzq, b: J.munecaIzq, stations: FORMA.limbStations.antebrazo },
+    { a: J.caderaDer, b: J.rodillaDer, stations: FORMA.limbStations.muslo },
+    { a: J.rodillaDer, b: J.tobilloDer, stations: FORMA.limbStations.pantorrilla },
+    { a: J.caderaIzq, b: J.rodillaIzq, stations: FORMA.limbStations.muslo },
+    { a: J.rodillaIzq, b: J.tobilloIzq, stations: FORMA.limbStations.pantorrilla },
+  ];
+  const { cabeza, ...landmarks } = J;
+  return bodyShapeDrawList({
+    landmarks, torsoSides, limbs, alpha,
+    spine: [J.cuello, J.pecho, J.cintura, J.pelvis],
+    links: [['cuello', 'hombroDer'], ['cuello', 'hombroIzq'],
+      ['pelvis', 'caderaDer'], ['pelvis', 'caderaIzq'],
+      ['caderaIzq', 'caderaDer']],
+  });
+}
 
 const SKIN = [246, 205, 170, 255], SKIN_SH = [228, 178, 138, 255];
 const HAIR = [74, 44, 32, 255], HAIR_L = [116, 74, 50, 255], HAIR_D = [52, 30, 22, 255];
@@ -134,37 +321,50 @@ function buildMeshes(sk) {
         { bone: b('spine'), from: P.cintura, to: P.pecho },
         { bone: b('chest'), from: P.pecho, to: pt([0, 108]) },
       ],
-      widthAt: profile([[0, hw(A.caderas) * 0.92], [0.35, hw(A.cintura)],
-        [0.72, hw(A.pecho)], [1, hw(A.hombros) * 0.62]]),
+      // Anchos desde el contorno de forma: cadera redondeada abajo,
+      // cintura contorneada en su estación, pecho y hombros arriba.
+      // s alineado con la altura de cada estación: sin esto la piel
+      // de la cadera (1.10 H) asomaba sobre el pantalón al compactar
+      // el torso, porque su ancho llegaba antes que el contorno.
+      widthAt: smoothProfile([[0, formaHalf(255) - 4], [0.11, formaHalf(240) - 4],
+        [0.17, formaHalf(232) - 4], [0.25, formaHalf(220) - 4],
+        [0.34, formaHalf(208) - 4], [0.47, formaHalf(188) - 4],
+        [0.64, formaHalf(164) - 4], [0.79, formaHalf(142) - 4],
+        [1, 100]]),
       colorAt: skinColor(SKIN), ringsPerBone: 8,
     }),
     armN: buildStripMesh({
       chain: [{ bone: b('shN'), from: P.shN, to: P.elN },
         { bone: b('elN'), from: P.elN, to: P.wrN }],
-      widthAt: profile([[0, hw(A.brazoSuperior) + 6], [0.48, hw(A.codo)],
+      widthAt: smoothProfile([[0, hw(A.brazoSuperior) + 6], [0.48, hw(A.codo)],
         [0.75, hw(A.antebrazo)], [1, hw(A.muneca) + 3]]),
       colorAt: skinColor(SKIN), ringsPerBone: 11,
     }),
     armF: buildStripMesh({
       chain: [{ bone: b('shF'), from: P.shF, to: P.elF },
         { bone: b('elF'), from: P.elF, to: P.wrF }],
-      widthAt: profile([[0, hw(A.brazoSuperior) + 4], [0.48, hw(A.codo) - 2],
+      widthAt: smoothProfile([[0, hw(A.brazoSuperior) + 4], [0.48, hw(A.codo) - 2],
         [1, hw(A.muneca) + 2]]),
       colorAt: skinColor(SKIN_SH), ringsPerBone: 9,
     }),
+    // Piel de la pierna: el borde externo sigue la curva de la
+    // cadera (máximo en s=0.071, y=255, 15% de H bajo el pivote;
+    // progresivo desde la rodilla en s=0.5).
     legN: buildStripMesh({
       chain: [{ bone: b('hipN'), from: P.hipN, to: P.kneeN },
         { bone: b('kneeN'), from: P.kneeN, to: P.ankN }],
-      widthAt: profile([[0, hw(A.muslo)], [0.5, hw(A.rodilla)],
-        [0.72, hw(A.pantorrilla)], [1, hw(A.tobillo)]]),
-      colorAt: skinColor(SKIN), ringsPerBone: 11,
+      widthAt: smoothProfile([[0, 54], [0.071, 74], [0.152, 69],
+        [0.248, 58], [0.357, 50], [0.5, hw(A.rodilla) - 2],
+        [0.65, hw(A.pantorrilla) - 1], [0.85, 32], [1, hw(A.tobillo) - 2]]),
+      colorAt: skinColor(SKIN), ringsPerBone: 13,
     }),
     legF: buildStripMesh({
       chain: [{ bone: b('hipF'), from: P.hipF, to: P.kneeF },
         { bone: b('kneeF'), from: P.kneeF, to: P.ankF }],
-      widthAt: profile([[0, hw(A.muslo) - 4], [0.5, hw(A.rodilla) - 3],
-        [1, hw(A.tobillo) - 2]]),
-      colorAt: skinColor(SKIN_SH), ringsPerBone: 9,
+      widthAt: smoothProfile([[0, 51], [0.071, 71], [0.152, 66],
+        [0.248, 55], [0.357, 47], [0.5, hw(A.rodilla) - 5],
+        [1, hw(A.tobillo) - 4]]),
+      colorAt: skinColor(SKIN_SH), ringsPerBone: 11,
     }),
   };
 
@@ -175,12 +375,13 @@ function buildMeshes(sk) {
       id: 'torso',
       mesh: buildStripMesh({
         chain: [
-          { bone: b('pelvis'), from: pt([0, 292]), to: P.cintura },
+          { bone: b('pelvis'), from: pt([0, 262]), to: P.cintura },
           { bone: b('spine'), from: P.cintura, to: P.pecho },
           { bone: b('chest'), from: P.pecho, to: pt([0, 106]) },
         ],
-        widthAt: profile([[0, hw(A.caderas) * 0.9], [0.32, hw(A.cintura) + 8],
-          [0.7, hw(A.pecho) + 10], [1, hw(A.hombros) * 0.64]]),
+        widthAt: smoothProfile([[0, formaHalf(240) - 6], [0.12, formaHalf(232) + 2],
+          [0.28, formaHalf(208) + 7], [0.5, formaHalf(188) + 7],
+          [0.72, formaHalf(164) + 7], [0.9, formaHalf(142) + 4], [1, 104]]),
         colorAt: clothColor(DENIM), ringsPerBone: 10,
       }),
       zones: [
@@ -194,11 +395,11 @@ function buildMeshes(sk) {
       id: 'camiseta',
       mesh: buildStripMesh({
         chain: [
-          { bone: b('pelvis'), from: pt([0, 288]), to: P.cintura },
+          { bone: b('pelvis'), from: pt([0, 264]), to: P.cintura },
           { bone: b('spine'), from: P.cintura, to: P.pecho },
           { bone: b('chest'), from: P.pecho, to: pt([0, 112]) },
         ],
-        widthAt: profile([[0, 58], [0.4, 52], [0.75, 60], [1, 44]]),
+        widthAt: smoothProfile([[0, 56], [0.18, 43], [0.45, 50], [0.7, 59], [1, 43]]),
         colorAt: clothColor(WHITE), ringsPerBone: 10,
       }),
       zones: [
@@ -210,9 +411,9 @@ function buildMeshes(sk) {
     {
       id: 'mangaN',
       mesh: buildStripMesh({
-        chain: [{ bone: b('shN'), from: pt([62, 108]), to: P.elN },
-          { bone: b('elN'), from: P.elN, to: pt([82, 242]) }],
-        widthAt: profile([[0, hw(A.brazoSuperior) + 12], [0.45, hw(A.codo) + 9],
+        chain: [{ bone: b('shN'), from: ptRaw([40, 112]), to: P.elN },
+          { bone: b('elN'), from: P.elN, to: ptRaw([42, 244]) }],
+        widthAt: smoothProfile([[0, hw(A.brazoSuperior) + 6], [0.45, hw(A.codo) + 6],
           [0.8, hw(A.antebrazo) + 7], [1, hw(A.muneca) + 9]]),
         colorAt: clothColor(DENIM), ringsPerBone: 11,
       }),
@@ -226,9 +427,9 @@ function buildMeshes(sk) {
     {
       id: 'mangaF',
       mesh: buildStripMesh({
-        chain: [{ bone: b('shF'), from: pt([-62, 108]), to: P.elF },
-          { bone: b('elF'), from: P.elF, to: pt([-82, 242]) }],
-        widthAt: profile([[0, hw(A.brazoSuperior) + 10], [0.45, hw(A.codo) + 7],
+        chain: [{ bone: b('shF'), from: ptRaw([-40, 112]), to: P.elF },
+          { bone: b('elF'), from: P.elF, to: ptRaw([-42, 244]) }],
+        widthAt: smoothProfile([[0, hw(A.brazoSuperior) + 5], [0.45, hw(A.codo) + 5],
           [1, hw(A.muneca) + 7]]),
         colorAt: clothColor(DENIM_D), ringsPerBone: 9,
       }),
@@ -241,31 +442,35 @@ function buildMeshes(sk) {
   ]);
 
   const pantalonZones = [
-    { name: 'cadera', from: 0, to: 0.22, stiffness: 0.55, wrinkle: 0.7 },
-    { name: 'muslo', from: 0.22, to: 0.45, stiffness: 0.6, wrinkle: 0.4 },
-    { name: 'rodilla', from: 0.45, to: 0.62, stiffness: 0.15, wrinkle: 1 },
-    { name: 'tobillo', from: 0.62, to: 1, stiffness: 0.5, wrinkle: 0.55 },
+    { name: 'cadera', from: 0, to: 0.16, stiffness: 0.55, wrinkle: 0.7 },
+    { name: 'muslo', from: 0.16, to: 0.42, stiffness: 0.6, wrinkle: 0.4 },
+    { name: 'rodilla', from: 0.42, to: 0.58, stiffness: 0.15, wrinkle: 1 },
+    { name: 'tobillo', from: 0.58, to: 1, stiffness: 0.5, wrinkle: 0.55 },
   ];
   const pantalones = new Garment('pantalones', [
     {
       id: 'piernaN',
       mesh: buildStripMesh({
-        chain: [{ bone: b('hipN'), from: pt([48, 278]), to: P.kneeN },
+        chain: [{ bone: b('hipN'), from: ptRaw([30, 238]), to: P.kneeN },
           { bone: b('kneeN'), from: P.kneeN, to: pt([35, 458]) }],
-        widthAt: profile([[0, hw(A.muslo) - 4], [0.5, hw(A.rodilla) - 2],
+        // Borde externo = curva de la cadera: máximo 165 px del eje
+        // en s=0.071 (y=255), progresivo desde la rodilla (s=0.5).
+        widthAt: smoothProfile([[0, 56], [0.071, 76], [0.152, 71],
+          [0.248, 60], [0.357, 52], [0.5, hw(A.rodilla) - 2],
           [0.75, hw(A.pantorrilla) - 4], [1, hw(A.tobillo) + 6]]),
-        colorAt: clothColor(JEANS), ringsPerBone: 12,
+        colorAt: clothColor(JEANS), ringsPerBone: 14,
       }),
       zones: pantalonZones, foldColor: [28, 50, 82],
     },
     {
       id: 'piernaF',
       mesh: buildStripMesh({
-        chain: [{ bone: b('hipF'), from: pt([-48, 278]), to: P.kneeF },
+        chain: [{ bone: b('hipF'), from: ptRaw([-30, 238]), to: P.kneeF },
           { bone: b('kneeF'), from: P.kneeF, to: pt([-35, 458]) }],
-        widthAt: profile([[0, hw(A.muslo) - 8], [0.5, hw(A.rodilla) - 5],
+        widthAt: smoothProfile([[0, 53], [0.071, 73], [0.152, 68],
+          [0.248, 57], [0.357, 49], [0.5, hw(A.rodilla) - 5],
           [1, hw(A.tobillo) + 4]]),
-        colorAt: clothColor(JEANS_D), ringsPerBone: 10,
+        colorAt: clothColor(JEANS_D), ringsPerBone: 12,
       }),
       zones: pantalonZones, foldColor: [24, 44, 72],
     },
@@ -345,7 +550,8 @@ export function poseAt(t) {
 
   const waveTarget = [pt([128, 62])[0] + Math.sin(t * Math.PI * 3.0) * 62,
     pt([128, 62])[1] + Math.cos(t * Math.PI * 3.0) * 22];
-  const restTarget = pt([88, 258]);
+  // Reposo: muñeca junto a la cadera (hombros compactos, sin abrir).
+  const restTarget = ptRaw([44, 248]);
   const armTarget = V.lerp(restTarget, waveTarget, easeInOut(waveAmt));
   const armFlex = solveTwoBoneIK(b('shN'), b('elN'), P.wrN, armTarget, -1, ANATOMICAL_LIMITS.codo);
 
@@ -356,12 +562,15 @@ export function poseAt(t) {
   const gaitN = gaitState((t - 5.2) / 1.15);
   const gaitF = gaitState((t - 5.2) / 1.15 + 0.5);
   const stepN = gaitN.xNorm, stepF = gaitF.xNorm;
-  const bobWalk = -legDemo * Math.abs(Math.cos(walkPhase)) * 9;
-  // Rodillas suaves: el tobillo de reposo va 12 px sobre su pivote de
-  // ficha para que la pierna alcance la zancada sin estirarse; la
-  // suela queda así sobre el suelo (ver groundY en frameDrawList).
-  const footTarget = (ank, gait) => V.lerp([ank[0], ank[1] - 12],
-    [ank[0] + gait.xNorm * 42, ank[1] - 12 - gait.liftNorm * 74 - bobWalk],
+  // La pelvis baja al caminar (rodillas suaves): ese descenso es el
+  // margen que la pierna necesita para la zancada sin estirarse ni
+  // compensar el tobillo; la suela en apoyo queda en el suelo.
+  const bobWalk = legDemo * (5 + 7 * Math.abs(Math.cos(walkPhase)));
+  // Sin compensación: el tobillo de reposo es su pivote de ficha y la
+  // zancada cabe en la pierna alargada (2.10 H) sin estirarla; la
+  // suela queda sobre el suelo (ver groundY en frameDrawList).
+  const footTarget = (ank, gait) => V.lerp([ank[0], ank[1]],
+    [ank[0] + gait.xNorm * 42, ank[1] - gait.liftNorm * 72 - bobWalk],
     easeInOut(legDemo));
   const footN = footTarget(P.ankN, gaitN);
   const footF = footTarget(P.ankF, gaitF);
@@ -441,7 +650,7 @@ function hand(forearmBone, wristBind, waveAmt, bobY, far = false) {
   const col = far ? SKIN_SH : SKIN;
   const out = [{ type: 'poly',
     pts: ellipsePts([palm[0], palm[1] + bobY],
-      U(FICHA.anchosH.manoAncho) / 2.4, palmLen * 0.55, angF), fill: col }];
+      U(FICHA.anchosH.manoAncho) / 3, palmLen * 0.5, angF), fill: col }];
   const spread = 0.22 + waveAmt * 0.5;
   const fingerLen = U(FICHA.anchosH.manoLargo) * 0.46;
   for (let i = -2; i <= 2; i++) {
@@ -451,7 +660,7 @@ function hand(forearmBone, wristBind, waveAmt, bobY, far = false) {
       Math.sin(a) * (fingerLen - Math.abs(i) * 7)]);
     out.push({ type: 'line',
       pts: [[base[0], base[1] + bobY], [tip[0], tip[1] + bobY]],
-      stroke: col, width: 16 });
+      stroke: col, width: 12 });
   }
   return out;
 }
@@ -466,9 +675,10 @@ function shoe(shinBone, ankleBind, gait, far, bobY, hop = 0) {
   });
 }
 
-export function frameDrawList(t) {
+export function frameDrawList(t, { forma = false, formaAlpha = 0.95, paneles = true } = {}) {
+  const pose = poseAt(t);
   const { sk, waveAmt, legDemo, stepN, stepF, gaitN, gaitF,
-    armFlex, legFlex, legFlexF, hop, bobY } = poseAt(t);
+    armFlex, legFlex, legFlexF, hop, bobY } = pose;
   const meshes = buildMeshes(sk);
   const b = (id) => sk.get(id);
   const shift = (pts) => pts.map((p) => [p[0], p[1] + bobY]);
@@ -476,7 +686,7 @@ export function frameDrawList(t) {
 
   // Fondo amarillo cálido como la hoja de referencia
   draw.push({ type: 'poly', pts: [[0, 0], [W, 0], [W, H], [0, H]], fill: [250, 224, 92, 255] });
-  const groundY = P.ankN[1] - 12 + 0.20 * FICHA.Hpx;
+  const groundY = P.ankN[1] + 0.20 * FICHA.Hpx; // suela bajo el tobillo
   draw.push({ type: 'poly', pts: ellipsePts([540, groundY + 6], 340, 34), fill: [238, 204, 70, 255] });
   // Marcas del suelo: en caminata se mueven a la velocidad del pie en
   // apoyo (84 px por apoyo de 0.62*1.15 s), para ver que no desliza.
@@ -538,25 +748,32 @@ export function frameDrawList(t) {
       innerSign: -1, type: 'hombro' }];
   const shoulderFlex = clamp(Math.abs(totalAngle(b('shN'))), 0, 1.6);
 
-  // Lejos -> cerca: pierna izq, brazo izq, torso, pierna der, chaqueta…
+  // Lejos -> cerca: torso piel bajo todo, pierna izq, brazo izq, …
+  pushMesh(meshes.body.torso, []);
   pushMesh(meshes.body.legF, legFlexFInfo);
   pushGarment(meshes.pantalones, { piernaF: legFlexFInfo }, ['piernaF']);
   draw.push(...shoe(b('kneeF'), P.ankF, gaitF, true, bobY, hop));
   pushMesh(meshes.body.armF, [{ sJoint: armSJoint, flex: b('elF').angle, innerSign: 1, type: 'codo' }]);
   pushGarment(meshes.chaqueta,
     { mangaF: [{ sJoint: 0.55, flex: 0.3 + legDemo * 0.6, innerSign: 1 }] }, ['mangaF']);
-  pushMesh(meshes.body.torso, []);
-  // Cintura del pantalón (caderas 1.13 H) bajo la chaqueta
+  // Pelvis del pantalón: sigue el contorno de forma (cintura
+  // contorneada arriba, máximo de cadera bajo el pivote).
   const pelvisT = b('pelvis').worldTransform();
-  const hipHalf = U(FICHA.anchosH.caderas) / 2;
+  const [pelvisDer, pelvisIzq] = torsoContourSides(FORMA, {
+    y0: 214, y1: 288, samples: 36, centerX: 0,
+    transformPoint: ([x, y]) => pelvisT.apply([FICHA.origen[0] + x, ptRaw([0, y])[1]]),
+  });
+  const entrepierna = [48, 0, -48].map((x) =>
+    pelvisT.apply([FICHA.origen[0] + x, ptRaw([0, x === 0 ? 274 : 286])[1]]));
   draw.push({ type: 'poly',
-    pts: shift(smoothCurve([
-      [P.pelvis[0] - hipHalf, pt([0, 272])[1]], [P.pelvis[0] + hipHalf, pt([0, 272])[1]],
-      [P.pelvis[0] + hipHalf * 0.94, pt([0, 312])[1]],
-      [P.pelvis[0], pt([0, 324])[1]],
-      [P.pelvis[0] - hipHalf * 0.94, pt([0, 312])[1]],
-    ].map((p) => pelvisT.apply(p)))),
+    pts: shift([...pelvisDer, ...entrepierna, ...pelvisIzq.reverse()]),
     fill: JEANS_D });
+  // Pretina: línea sobre la cintura contorneada.
+  const pretinaPts = [];
+  for (let x = -formaHalf(224); x <= formaHalf(224); x += 12) {
+    pretinaPts.push(pelvisT.apply([FICHA.origen[0] + x, ptRaw([0, 224])[1]]));
+  }
+  draw.push({ type: 'line', pts: shift(pretinaPts), stroke: JEANS, width: 14 });
   pushMesh(meshes.body.legN, legFlexN);
   pushGarment(meshes.pantalones, { piernaN: legFlexN }, ['piernaN']);
   draw.push(...shoe(b('kneeN'), P.ankN, gaitN, false, bobY, hop));
@@ -594,7 +811,7 @@ export function frameDrawList(t) {
   draw.push({ type: 'circle', c: cp(pt([0, 140])), r: 6, fill: GOLD });
 
   const shoulderN = b('shN').jointPos();
-  draw.push({ type: 'circle', c: [shoulderN[0] - 6, shoulderN[1] + 8 + bobY], r: 44, fill: DENIM });
+  draw.push({ type: 'circle', c: [shoulderN[0] - 6, shoulderN[1] + 8 + bobY], r: 36, fill: DENIM });
   pushMesh(meshes.body.armN, armFlexInfo);
   pushGarment(meshes.chaqueta,
     { mangaN: [{ sJoint: armSJoint, flex: armFlex, innerSign: -1 },
@@ -703,6 +920,10 @@ export function frameDrawList(t) {
     }
   }
 
+  // Sobreposición del esqueleto de forma (no articulable): contorno
+  // magenta y puntos anatómicos turquesa aparejados con los pivotes.
+  if (forma) draw.push(...formaEnPose(pose, formaAlpha));
+
   // Panel de pesos/correctivos (MotorSVG 2.0): brazo al saludar,
   // pierna al caminar. Vértices coloreados por hueso dominante;
   // blanco = zona rígida. Se juzga el mapa de pesos suavizado.
@@ -737,12 +958,14 @@ export function frameDrawList(t) {
       str: 'color = hueso · blanco = rígido', size: 21,
       fill: [210, 216, 235, 255 * alpha], align: 'center' });
   };
-  weightsPanel(meshes.body.armN, armFlexInfo, 'Pesos · hombro y codo', waveAmt);
-  weightsPanel(meshes.body.legN, legFlexN, 'Pesos · cadera y rodilla', legDemo);
+  if (paneles) {
+    weightsPanel(meshes.body.armN, armFlexInfo, 'Pesos · hombro y codo', waveAmt);
+    weightsPanel(meshes.body.legN, legFlexN, 'Pesos · cadera y rodilla', legDemo);
+  }
 
   // Acercamiento lateral del tenis cercano durante la caminata:
   // se juzgan suela, talón y punta en grande, con el estado actual.
-  if (legDemo > 0.03) {
+  if (paneles && legDemo > 0.03) {
     const a = legDemo;
     draw.push({ type: 'poly', pts: roundedRect(612, 930, 436, 360, 36),
       fill: [74, 52, 24, 238 * a] });
@@ -768,15 +991,15 @@ export function frameDrawList(t) {
   }
 
   // Textos
-  draw.push({ type: 'text', x: W / 2, y: 112, str: 'MotorSVG 2.0 · piel y correctivos',
+  draw.push({ type: 'text', x: W / 2, y: 112, str: 'Hombros compactos, cadera en curva',
     size: 44, fill: [74, 52, 24, 255], align: 'center', bold: true });
   draw.push({ type: 'text', x: W / 2, y: 164, str: 'Motor 2D articulado con SVG',
     size: 32, fill: [120, 88, 36, 255], align: 'center' });
   const labels = [
-    { from: 0, to: 0.75, title: 'Reposo según la ficha', sub: 'pivotes y anchos en unidades H' },
-    { from: 0.75, to: 3.7, title: 'Saludo · correctivos 2.0', sub: 'compresión interior · estiramiento exterior' },
+    { from: 0, to: 0.75, title: 'Reposo · torso compacto', sub: 'hombro+manga 1.10 H como cadera, pierna 2.10 H' },
+    { from: 0.75, to: 3.7, title: 'Saludo · hombro y codo', sub: 'sin abrir el hombro ni estirar el brazo' },
     { from: 3.7, to: 5.2, title: 'Salto con giro', sub: 'inercia en el cabello largo' },
-    { from: 5.2, to: 10.0, title: 'Caminata · cadera y rodilla', sub: 'correctivos y volumen conservado' },
+    { from: 5.2, to: 10.0, title: 'Caminata · piernas +20%', sub: 'muslos sin cruzarse, sin compensación' },
     { from: 10.0, to: 12.01, title: 'Cierre feliz', sub: 'se asienta sin oscilación infinita' },
   ];
   for (const L of labels) {
@@ -827,7 +1050,17 @@ export function medidasReposo() {
     musloH: d('hipN', 'kneeN'),
     pantorrillaH: d('kneeN', 'ankN'),
     tobilloYH: FICHA.pivotes.tobilloDer[1] / 100,
-    alturaConCalzadoH: FICHA.pivotes.tobilloDer[1] / 100 + FICHA.anchosH.calzadoAlto,
+    // La suela va 0.20 H bajo el tobillo; el alto del calzado (0.30 H)
+    // se solapa con la pierna, no se suma entero a la altura.
+    alturaConCalzadoH: FICHA.pivotes.tobilloDer[1] / 100 + 0.20,
+    torsoH: (FICHA.pivotes.centroPelvis[1] - FICHA.pivotes.hombroDer[1]) / 100,
+    piernaH: d('hipN', 'kneeN') + d('kneeN', 'ankN'),
+    brazoH: d('shN', 'elN') + d('elN', 'wrN'),
+    // Ancho visible hombro+manga en reposo: borde externo de la
+    // manga en el codo (centro del codo + semiancho de manga 33 px),
+    // el punto más ancho del brazo colgando. Debe igualar la cadera.
+    hombroVisibleH: ((P.elN[0] - FICHA.origen[0]) + 33) * 2 / FICHA.Hpx,
+    caderaVisibleH: formaHalf(CURVA_CADERA.maxY) * 2 / FICHA.Hpx,
   };
 }
 

@@ -70,7 +70,7 @@ for (let t = 6.0; t < 9.4; t += 0.05) {
     if (!gait.contact) continue;
     const ank = pose.sk.get(kneeId).worldTransform().apply(ankBind);
     const soleY = ank[1] + pose.bobY + 0.20 * FICHA.Hpx;
-    const groundY = PUNTOS.ankN[1] - 12 + 0.20 * FICHA.Hpx;
+    const groundY = PUNTOS.ankN[1] + 0.20 * FICHA.Hpx; // sin compensación de tobillo
     if (Math.abs(soleY - groundY) > 2.5) contactOk = false;
   }
 }
