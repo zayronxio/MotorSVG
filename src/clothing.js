@@ -26,6 +26,23 @@ export class Garment {
   part(id) { return this.parts.find((p) => p.id === id); }
 }
 
+// Margen mínimo piel–ropa (issue #10.1): si la parte declara
+// innerHalfAt(s, side) —semiancho de la piel/cápsula interna bajo la
+// prenda— y minMargin (px, defecto 4), el borde deformado nunca queda
+// a menos de innerHalfAt+minMargin del eje de la tira, ni siquiera en
+// flexión cerrada donde la compresión interior y el ripple de arruga
+// metían la prenda dentro de la piel. Sin innerHalfAt no hay piso:
+// las capas que se solapan a propósito (chaqueta abierta) no cambian.
+export function garmentMarginFloor(part, vertex, opts = {}) {
+  const innerHalfAt = opts.innerHalfAt || part.innerHalfAt;
+  if (!innerHalfAt || vertex.side === 0) return 0;
+  const bindHalf = Math.hypot(vertex.bind[0] - vertex.center[0], vertex.bind[1] - vertex.center[1]);
+  if (!bindHalf) return 0;
+  const margin = opts.minMargin ?? part.minMargin ?? 4;
+  const required = Math.abs(vertex.side) * (innerHalfAt(vertex.sGlobal, vertex.side) + margin);
+  return required / bindHalf;
+}
+
 // Deforma una parte de prenda.
 // flexInfo: [{ sJoint, flex, innerSign }] flexión firmada en la
 // articulación situada en sJoint; innerSign = lado que se comprime.
@@ -75,6 +92,16 @@ export function deformGarmentPart(part, flexInfo = [], opts = {}) {
     widthScale = clamp(widthScale, 0.32, 1.65);
     bunch = clamp(bunch, -14, 14);
     ripple = clamp(ripple, -10, 10);
+    // Piso de margen piel–ropa: primero el ancho, luego el ripple no
+    // puede contraer el borde por debajo del margen garantizado.
+    const floor = garmentMarginFloor(part, v, opts);
+    if (floor > 0) {
+      widthScale = Math.max(widthScale, floor);
+      const bindHalf = V.len(V.sub(v.bind, v.center));
+      const required = floor * bindHalf;
+      const lateral = bindHalf * widthScale + Math.sign(v.side) * ripple;
+      if (lateral < required) ripple += Math.sign(v.side) * (required - lateral);
+    }
     const dir = tangentOf(mesh, v);
     let local = V.add(v.center, V.mul(V.sub(v.bind, v.center), widthScale));
     local = V.add(local, V.mul(v.normal, ripple));
@@ -85,6 +112,30 @@ export function deformGarmentPart(part, flexInfo = [], opts = {}) {
   });
   // Sin cruces laterales ni inversión longitudinal de anillos.
   const deformed = preventFolds(mesh, deformedRaw);
+  // Garantía en mundo del margen: el blend DQ y preventFolds pueden
+  // acortar la distancia lateral aunque el piso local se cumpliera.
+  // Cada vértice queda al menos a |side|*(piel+margen) del centro de
+  // su anillo, empujado hacia fuera sin mover la línea central.
+  if (opts.innerHalfAt || part.innerHalfAt) {
+    const innerHalfAt = opts.innerHalfAt || part.innerHalfAt;
+    const margin = opts.minMargin ?? part.minMargin ?? 4;
+    const C0 = mesh.cols.length;
+    const centerCol = mesh.cols.indexOf(0);
+    mesh.rings.forEach((ring, r) => {
+      const center = centerCol >= 0 ? deformed[r * C0 + centerCol] : ring.center;
+      for (let c = 0; c < C0; c++) {
+        const v = mesh.vertices[r * C0 + c];
+        if (v.side === 0) continue;
+        const required = Math.abs(v.side) * (innerHalfAt(v.sGlobal, v.side) + margin);
+        const d = V.sub(deformed[r * C0 + c], center);
+        const dist = V.len(d);
+        if (dist < required) {
+          const dir = dist > 1e-6 ? V.mul(d, 1 / dist) : V.mul(v.normal, Math.sign(v.side));
+          deformed[r * C0 + c] = V.add(center, V.mul(dir, required));
+        }
+      }
+    });
+  }
 
   const draw = [];
   const C = mesh.cols.length;

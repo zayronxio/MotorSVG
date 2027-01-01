@@ -185,6 +185,15 @@ function buildMeshes(sk) {
   ]);
   // Raíz del brazo y de la manga repartida entre pecho y hombro, para que
   // el hombro se estire al levantar el brazo en lugar de abrirse.
+  // Margen mínimo piel–ropa (issue #10.1).
+  camiseta.part('mangaN').innerHalfAt = profile([[0, 42], [0.5, 38], [1, 34]]);
+  camiseta.part('mangaN').minMargin = 4;
+  camiseta.part('mangaF').innerHalfAt = profile([[0, 39], [1, 32]]);
+  camiseta.part('mangaF').minMargin = 4;
+  pantalones.part('piernaN').innerHalfAt = profile([[0, 54], [0.35, 47], [0.52, 40], [0.78, 34], [1, 26]]);
+  pantalones.part('piernaN').minMargin = 4;
+  pantalones.part('piernaF').innerHalfAt = profile([[0, 51], [0.52, 38], [1, 25]]);
+  pantalones.part('piernaF').minMargin = 4;
   blendShoulder(body.armN, b('chest'), b('shN'), 0.4);
   blendShoulder(body.armF, b('chest'), b('shF'), 0.4);
   blendShoulder(camiseta.part('mangaN').mesh, b('chest'), b('shN'), 0.6);

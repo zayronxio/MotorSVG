@@ -476,6 +476,16 @@ function buildMeshes(sk) {
     },
   ]);
 
+  // Margen mínimo piel–ropa (issue #10.1): semiancho de la piel bajo
+  // cada prenda; la compresión en flexión cerrada no la mete dentro.
+  chaqueta.part('mangaN').innerHalfAt = smoothProfile([[0, hw(A.brazoSuperior)], [0.45, hw(A.codo)], [0.8, hw(A.antebrazo) + 1], [1, hw(A.muneca) + 3]]);
+  chaqueta.part('mangaN').minMargin = 3;
+  chaqueta.part('mangaF').innerHalfAt = smoothProfile([[0, hw(A.brazoSuperior) - 1], [0.45, hw(A.codo) - 1], [1, hw(A.muneca) + 2]]);
+  chaqueta.part('mangaF').minMargin = 3;
+  pantalones.part('piernaN').innerHalfAt = smoothProfile([[0, 54], [0.071, 74], [0.152, 69], [0.248, 58], [0.357, 50], [0.5, hw(A.rodilla) - 4], [0.75, hw(A.pantorrilla) - 6], [1, hw(A.tobillo) + 4]]);
+  pantalones.part('piernaN').minMargin = 2;
+  pantalones.part('piernaF').innerHalfAt = smoothProfile([[0, 51], [0.071, 71], [0.152, 66], [0.248, 55], [0.357, 47], [0.5, hw(A.rodilla) - 7], [1, hw(A.tobillo) + 2]]);
+  pantalones.part('piernaF').minMargin = 2;
   blendShoulder(body.armN, b('chest'), b('shN'), 0.4);
   blendShoulder(body.armF, b('chest'), b('shF'), 0.4);
   blendShoulder(chaqueta.part('mangaN').mesh, b('chest'), b('shN'), 0.5);
