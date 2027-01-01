@@ -1,6 +1,7 @@
 // Issue #10: mejoras visuales y anatómicas en piel y ropa, por partes.
 import { Skeleton, buildStripMesh, V } from '../src/engine.js';
 import { deformGarmentPart, garmentMarginFloor } from '../src/clothing.js';
+import { correctiveLocal, CORRECTIVE_PRESETS } from '../src/advanced-deformation.js';
 let fail = 0;
 const check = (name, cond) => { console.log(cond ? 'OK  ' : 'FAIL', name); if (!cond) fail++; };
 
@@ -32,4 +33,16 @@ check('issue10.1 sin margen la prenda se mete en la piel (defecto)', minInnerHal
 check('issue10.1 con margen el borde queda fuera de piel+4', minInnerHalf(sleevePart(true)) >= 31.5);
 check('issue10.1 piso de ancho calculado', Math.abs(garmentMarginFloor(sleevePart(true), sleevePart(true).mesh.vertices.find(v => v.side === -1)) - 32 / 30) < 1e-9);
 check('issue10.1 sin innerHalfAt no hay piso', garmentMarginFloor(sleevePart(false), sleevePart(false).mesh.vertices[0]) === 0);
+// 2. Correctivos asimétricos proximal/distal.
+{
+  const info = { sJoint: 0.5, flex: -1.8, innerSign: -1, type: 'codo' };
+  const prox = correctiveLocal({ sGlobal: 0.38, side: -1 }, info).widthScale;
+  const dist = correctiveLocal({ sGlobal: 0.62, side: -1 }, info).widthScale;
+  check('issue10.2 compresión proximal más ancha que distal', prox < dist - 0.03);
+  const proxOut = correctiveLocal({ sGlobal: 0.38, side: 1 }, info).widthScale;
+  const distOut = correctiveLocal({ sGlobal: 0.62, side: 1 }, info).widthScale;
+  check('issue10.2 bulto proximal mayor que distal', proxOut > distOut + 0.03);
+  check('issue10.2 presets con falloff asimétrico', Object.values(CORRECTIVE_PRESETS).every(p => p.falloffProximal > p.falloffDistal));
+  check('issue10.2 en la junta el efecto se conserva', correctiveLocal({ sGlobal: 0.5, side: -1 }, info).widthScale < 0.85);
+}
 process.exit(fail ? 1 : 0);

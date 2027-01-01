@@ -145,23 +145,23 @@ export function weightRoughness(mesh) {
 export const CORRECTIVE_PRESETS = {
   codo: {
     innerCompression: 0.42, outerStretch: 0.20, bulge: 0.18,
-    crease: 0.55, gather: 0.30, range: 1.9, falloff: 0.13,
+    crease: 0.55, gather: 0.30, range: 1.9, falloff: 0.13, falloffProximal: 0.18, falloffDistal: 0.09,
   },
   hombro: {
     innerCompression: 0.30, outerStretch: 0.26, bulge: 0.30,
-    crease: 0.35, gather: 0.18, range: 1.7, falloff: 0.16,
+    crease: 0.35, gather: 0.18, range: 1.7, falloff: 0.16, falloffProximal: 0.22, falloffDistal: 0.11,
   },
   rodilla: {
     innerCompression: 0.38, outerStretch: 0.18, bulge: 0.14,
-    crease: 0.50, gather: 0.26, range: 1.8, falloff: 0.12,
+    crease: 0.50, gather: 0.26, range: 1.8, falloff: 0.12, falloffProximal: 0.17, falloffDistal: 0.09,
   },
   cadera: {
     innerCompression: 0.34, outerStretch: 0.16, bulge: 0.20,
-    crease: 0.45, gather: 0.22, range: 1.5, falloff: 0.15,
+    crease: 0.45, gather: 0.22, range: 1.5, falloff: 0.15, falloffProximal: 0.2, falloffDistal: 0.1,
   },
   generico: {
     innerCompression: 0.38, outerStretch: 0.22, bulge: 0.16,
-    crease: 0.40, gather: 0.25, range: 1.6, falloff: 0.13,
+    crease: 0.40, gather: 0.25, range: 1.6, falloff: 0.13, falloffProximal: 0.18, falloffDistal: 0.09,
   },
 };
 
@@ -179,7 +179,12 @@ export function correctiveLocal(vertex, { sJoint, flex, innerSign, type = 'gener
   const p = CORRECTIVE_PRESETS[type] || CORRECTIVE_PRESETS.generico;
   const amount = correctiveAmount(flex, p) * strength;
   if (amount <= 0 || vertex.side === 0) return { widthScale: 1, tangentShift: 0 };
-  const d = (vertex.sGlobal - sJoint) / p.falloff;
+  // Asimetría proximal/distal (issue #10.2): hacia el músculo
+  // proximal (s < sJoint, bíceps/cuádriceps) la gaussiana cae ancha;
+  // hacia el pliegue distal cae estrecha y localizada.
+  const falloff = vertex.sGlobal < sJoint
+    ? (p.falloffProximal ?? p.falloff) : (p.falloffDistal ?? p.falloff);
+  const d = (vertex.sGlobal - sJoint) / falloff;
   const gauss = Math.exp(-d * d);
   const sideAmt = Math.abs(vertex.side);
   let widthScale = 1;
@@ -191,12 +196,12 @@ export function correctiveLocal(vertex, { sJoint, flex, innerSign, type = 'gener
     // Recogido: la piel interior se junta hacia la línea del pliegue
     // Continuo en sJoint (tanh, no Math.sign): cero en la junta y
     // recogido progresivo a ambos lados, sin salto que invierta anillos.
-    tangentShift = -Math.tanh((vertex.sGlobal - sJoint) / (p.falloff * 0.5))
+    tangentShift = -Math.tanh((vertex.sGlobal - sJoint) / (falloff * 0.5))
       * p.gather * amount * gauss * sideAmt * 26;
   } else {
     // Exterior: estiramiento sobre la junta + bulto antes de ella
     widthScale += p.outerStretch * amount * gauss * sideAmt;
-    const d2 = (vertex.sGlobal - (sJoint - p.falloff * 1.1)) / (p.falloff * 0.8);
+    const d2 = (vertex.sGlobal - (sJoint - (p.falloffProximal ?? p.falloff) * 1.1)) / ((p.falloffProximal ?? p.falloff) * 0.8);
     widthScale += p.bulge * amount * Math.exp(-d2 * d2) * sideAmt;
   }
   return { widthScale, tangentShift };

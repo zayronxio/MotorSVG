@@ -300,7 +300,9 @@ export function skinMesh(mesh, flexInfo = []) {
     // Ancho dinámico: compresión interior / estiramiento exterior / bulto
     let widthScale = 1;
     for (const { sJoint, flex, innerSign } of flexInfo) {
-      const d = (v.sGlobal - sJoint) / 0.13;
+      // Asimetría proximal/distal (issue #10.2), igual que en
+      // advanced-deformation: músculo ancho, pliegue estrecho.
+      const d = (v.sGlobal - sJoint) / (v.sGlobal < sJoint ? 0.18 : 0.09);
       const gauss = Math.exp(-d * d);
       const amount = clamp(Math.abs(flex) / 1.6, 0, 1);
       if (Math.sign(v.side) === innerSign) {
