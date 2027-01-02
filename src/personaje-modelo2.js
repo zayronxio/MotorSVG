@@ -158,7 +158,47 @@ export function formaEnPoseModelo2(pose, alpha = 0.95) {
 // saludo, caminata larga (pantalón reaccionando), pose de la
 // referencia (pierna flexionada atrás + saludo, como la primera
 // figura) y cierre en reposo.
-export function poseModelo2(t, { zancada = 46, caminata = null, saludo = null } = {}) {
+// Pose de baile por código: paso lateral alterno a 120 bpm,
+// brazos que suben alternos con acento de ambos cada 4 s,
+// rodillas que se levantan más en la sección central, balanceo
+// de pelvis/torso/cabeza en contrafase. Todo por IK del motor.
+function poseBaileModelo2(t, baile, fase) {
+  const sk = buildSkeleton2();
+  const b = (id) => sk.get(id);
+  const w = Math.PI * 2; // un ciclo de paso por segundo (2 tiempos)
+  const s = Math.sin(w * t + fase);
+  const liftN = Math.max(0, Math.sin(w * t + fase));
+  const liftF = Math.max(0, -Math.sin(w * t + fase));
+  const rodillas = 1 + 0.9 * smoothstep(13, 14, t) * (1 - smoothstep(19, 20, t));
+  const acento = smoothstep(3.4, 3.7, t % 4) * (1 - smoothstep(3.95, 4.0, t % 4));
+  const bobY = baile * (10 + 16 * Math.abs(Math.cos(w * t + fase)));
+  b('pelvis').setAngle(0.13 * s * baile);
+  b('spine').setAngle(-0.09 * s * baile);
+  b('chest').setAngle(0.15 * s * baile);
+  b('neck').setAngle(-0.08 * s * baile);
+  b('head').setAngle(-0.20 * s * baile);
+  const upN = clamp(0.5 + 0.5 * Math.sin(w * t + fase + Math.PI / 2) + acento, 0, 1);
+  const upF = clamp(0.5 - 0.5 * Math.sin(w * t + fase + Math.PI / 2) + acento, 0, 1);
+  const wrN = V.lerp(Q(92, 168), Q(112, 30), easeInOut(upN * baile));
+  const wrF = V.lerp(Q(-92, 168), Q(-112, 30), easeInOut(upF * baile));
+  const armFlex = solveTwoBoneIK(b('shN'), b('elN'), P.wrN, wrN, -1, ANATOMICAL_LIMITS.codo);
+  solveTwoBoneIK(b('shF'), b('elF'), P.wrF, wrF, 1, ANATOMICAL_LIMITS.codo);
+  const ankN = [P.ankN[0] + baile * (68 * s + 40 * liftN),
+    P.ankN[1] - bobY - baile * 150 * rodillas * liftN * liftN];
+  const ankF = [P.ankF[0] + baile * (68 * s - 40 * liftF),
+    P.ankF[1] - bobY - baile * 150 * rodillas * liftF * liftF];
+  const legFlex = solveTwoBoneIK(b('hipN'), b('kneeN'), P.ankN, ankN, 1, ANATOMICAL_LIMITS.rodilla);
+  const legFlexF = solveTwoBoneIK(b('hipF'), b('kneeF'), P.ankF, ankF, 1, ANATOMICAL_LIMITS.rodilla);
+  return {
+    sk, waveAmt: acento, legDemo: baile, refPose: 0,
+    walkPhase: w * t + fase, stepN: s, stepF: -s,
+    gaitN: gaitState(t + fase / w), gaitF: gaitState(t + fase / w + 0.5),
+    armFlex, legFlex, legFlexF, bobY,
+  };
+}
+
+export function poseModelo2(t, { zancada = 46, caminata = null, saludo = null, baile = 0, fase = 0 } = {}) {
+  if (baile > 0) return poseBaileModelo2(t, baile, fase);
   const sk = buildSkeleton2();
   const b = (id) => sk.get(id);
   const waveAmt = saludo ?? clamp(
@@ -205,22 +245,24 @@ export function poseModelo2(t, { zancada = 46, caminata = null, saludo = null } 
 }
 
 const poseCache = new Map();
-function poseCached(tau) {
-  const key = Math.round(tau * 120);
-  if (!poseCache.has(key)) poseCache.set(key, poseModelo2(key / 120));
+function poseCached(tau, poseOpts = null) {
+  const key = Math.round(tau * 120) + '|' + JSON.stringify(poseOpts || {});
+  if (!poseCache.has(key)) {
+    poseCache.set(key, poseModelo2(Math.round(tau * 120) / 120, poseOpts || {}));
+  }
   return poseCache.get(key);
 }
-function boneAnchor(boneId, bindPoint) {
+function boneAnchor(boneId, bindPoint, poseOpts = null) {
   return (tau) => {
-    const { sk, bobY } = poseCached(tau);
+    const { sk, bobY } = poseCached(tau, poseOpts);
     const p = sk.get(boneId).worldTransform().apply(bindPoint);
     return { pos: [p[0], p[1] + bobY], angle: 0 };
   };
 }
 // Colisores cápsula de pierna para el bajo del pantalón.
-function legColliders(side) {
+function legColliders(side, poseOpts = null) {
   return (tau) => {
-    const J = articulacionesModelo2(poseCached(tau));
+    const J = articulacionesModelo2(poseCached(tau, poseOpts));
     const hip = side === 'N' ? J.caderaDer : J.caderaIzq;
     const knee = side === 'N' ? J.rodillaDer : J.rodillaIzq;
     const ank = side === 'N' ? J.tobilloDer : J.tobilloIzq;
@@ -230,13 +272,13 @@ function legColliders(side) {
     ];
   };
 }
-function bodyColliders(tau) {
-  const J = articulacionesModelo2(poseCached(tau));
+const bodyCollidersCon = (poseOpts = null) => (tau) => {
+  const J = articulacionesModelo2(poseCached(tau, poseOpts));
   return [
     { c: J.cabeza, r: 126 },
     { a: J.pecho, b: J.pelvis, r: 138 },
   ];
-}
+};
 const strand = (n, lenPx, bend) => Array.from({ length: n }, (_, i) => {
   const f = i / (n - 1);
   return [bend * Math.sin(f * Math.PI * 0.75), lenPx * f];
@@ -245,35 +287,43 @@ const strand = (n, lenPx, bend) => Array.from({ length: n }, (_, i) => {
 // Cadenas del bajo ancho: dos bordes libres por pierna (externo e
 // interno), ancladas a media pantorrilla, con inercia y colisión
 // contra las cápsulas de la pierna.
-export function hemChains() {
-  const mk = (side, ank, sgn) => new SecondaryChain({
+export function hemChains(poseOpts = null) {
+  const mk = (side, ank, sgn, nombre) => new SecondaryChain({
+    seqKey: `modelo2.hem.${nombre}`,
+    seqSignature: JSON.stringify(poseOpts || {}),
     restOffsets: strand(6, 132, sgn * 42),
     anchorAt: boneAnchor(side === 'N' ? 'kneeN' : 'kneeF',
-      [ank[0] + sgn * 58, ank[1] - 128]),
+      [ank[0] + sgn * 58, ank[1] - 128], poseOpts),
     gravity: 2100, damping: 0.986, stiffness: 0.045, iterations: 4,
-    colliders: legColliders(side),
+    colliders: legColliders(side, poseOpts),
   });
   return {
-    extN: mk('N', P.ankN, 1), intN: mk('N', P.ankN, -1),
-    extF: mk('F', P.ankF, -1), intF: mk('F', P.ankF, 1),
+    extN: mk('N', P.ankN, 1, 'extN'), intN: mk('N', P.ankN, -1, 'intN'),
+    extF: mk('F', P.ankF, -1, 'extF'), intF: mk('F', P.ankF, 1, 'intF'),
   };
 }
-export function hairChainsModelo2() {
+export function hairChainsModelo2(poseOpts = null) {
   return {
     izq: new SecondaryChain({
+      seqKey: 'modelo2.hair.izq',
+      seqSignature: JSON.stringify(poseOpts || {}),
       restOffsets: strand(9, 525, -54),
-      anchorAt: boneAnchor('head', Q(-38, 22)),
-      gravity: 2400, damping: 0.982, stiffness: 0.05, colliders: bodyColliders,
+      anchorAt: boneAnchor('head', Q(-38, 22), poseOpts),
+      gravity: 2400, damping: 0.982, stiffness: 0.05, colliders: bodyCollidersCon(poseOpts),
     }),
     der: new SecondaryChain({
+      seqKey: 'modelo2.hair.der',
+      seqSignature: JSON.stringify(poseOpts || {}),
       restOffsets: strand(9, 525, 54),
-      anchorAt: boneAnchor('head', Q(38, 22)),
-      gravity: 2400, damping: 0.982, stiffness: 0.05, colliders: bodyColliders,
+      anchorAt: boneAnchor('head', Q(38, 22), poseOpts),
+      gravity: 2400, damping: 0.982, stiffness: 0.05, colliders: bodyCollidersCon(poseOpts),
     }),
     centro: new SecondaryChain({
+      seqKey: 'modelo2.hair.centro',
+      seqSignature: JSON.stringify(poseOpts || {}),
       restOffsets: strand(9, 555, 12),
-      anchorAt: boneAnchor('head', Q(8, 8)),
-      gravity: 2400, damping: 0.984, stiffness: 0.045, colliders: bodyColliders,
+      anchorAt: boneAnchor('head', Q(8, 8), poseOpts),
+      gravity: 2400, damping: 0.984, stiffness: 0.045, colliders: bodyCollidersCon(poseOpts),
     }),
   };
 }
@@ -367,7 +417,7 @@ export function ropaCurvasModelo2(t, poseOpts) {
   };
   const mulPerp = (v, s) => [v[0] * s, v[1] * s];
   // --- Pantalón ancho: laterales de 2 nodos + nodo de rodilla ---
-  const hems = hemChains();
+  const hems = hemChains(poseOpts);
   const hemSway = (chain, ank, sgn) => {
     const pts = chain.simulate(t);
     const tip = pts[pts.length - 1];
@@ -579,7 +629,7 @@ export function frameDrawListModelo2(t, { forma = null, nodos = null, poseOpts =
 
   const headT = b('head').worldTransform();
   const chestT = b('chest').worldTransform();
-  const chains = hairChainsModelo2();
+  const chains = hairChainsModelo2(poseOpts);
   const hairBackBind = [Q(-52, 18), Q(-60, 90), Q(-56, 185), Q(-38, 262),
     Q(0, 282), Q(42, 258), Q(58, 180), Q(60, 88), Q(50, 16), Q(0, -6)];
   const hairBack = hairBackBind.map((p) => {

@@ -332,30 +332,33 @@ const strand = (n, len, bend) => Array.from({ length: n }, (_, i) => {
 function secondaryChains() {
   return {
     peloIzq: new SecondaryChain({
+      seqKey: 'demo.peloIzq',
       restOffsets: strand(8, 470, -46), anchorAt: boneAnchor('head', [472, 575]),
       gravity: 2400, damping: 0.982, stiffness: 0.055, colliders: bodyColliders,
     }),
     peloDer: new SecondaryChain({
+      seqKey: 'demo.peloDer',
       restOffsets: strand(8, 470, 46), anchorAt: boneAnchor('head', [622, 575]),
       gravity: 2400, damping: 0.982, stiffness: 0.055, colliders: bodyColliders,
     }),
     bufanda: new SecondaryChain({
+      seqKey: 'demo.bufanda',
       restOffsets: [[0, 0], [54, 26], [100, 66], [132, 122], [148, 190], [152, 262]],
       anchorAt: boneAnchor('neck', [598, 792]),
       gravity: 2100, damping: 0.978, stiffness: 0.045, colliders: bodyColliders,
     }),
     faldon: freeEdgeChains([452, 525, 598].map((x) => ({
       anchorAt: boneAnchor('pelvis', [x, 1060]),
-    }))),
+    })), { seqKeyPrefix: 'demo.faldon' }),
     // Bordes libres de manga corta (issue #10.4): inercia al saludar.
     mangaN: freeEdgeChains([[572, 1000], [614, 986], [656, 972]].map((pt) => ({
       anchorAt: boneAnchor('shN', pt),
       restOffsets: [[0, 0], [12, 38], [24, 76]],
-    })), { stiffness: 0.09 }),
+    })), { stiffness: 0.09, seqKeyPrefix: 'demo.mangaN' }),
     mangaF: freeEdgeChains([[404, 1006], [446, 992], [488, 978]].map((pt) => ({
       anchorAt: boneAnchor('shF', pt),
       restOffsets: [[0, 0], [-10, 38], [-20, 76]],
-    })), { stiffness: 0.09 }),
+    })), { stiffness: 0.09, seqKeyPrefix: 'demo.mangaF' }),
   };
 }
 

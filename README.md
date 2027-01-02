@@ -24,7 +24,10 @@ PNG/vídeo.
   nodos se acercan; el lateral del pantalón lleva 2 nodos y gana uno
   nuevo cuando la rodilla empuja la tela.
 - **Física secundaria determinista** (cadenas Verlet con paso fijo)
-  para cabello, bordes libres de prenda (mangas, faldones) y bajos de pantalón, con colisión básica.
+  para cabello, bordes libres de prenda (mangas, faldones) y bajos de pantalón, con colisión básica. En render secuencial por lotes
+  el estado de cada cadena se reutiliza entre fotogramas (física
+  incremental, salida idéntica a la pura; ver
+  `docs/benchmark-parallel-render.md`).
 - **Calzado articulado**: apoyo plano, elevación de talón y flexión
   de punta, con contacto sin deslizamiento.
 - **Escena 2.5D**: cámara con distancia focal, proyección al suelo,
@@ -38,7 +41,7 @@ PNG/vídeo.
 
 ## Qué ya funciona bien
 
-Verificado por la suite de pruebas (`tools/test-*.mjs`, 18 suites):
+Verificado por la suite de pruebas (`tools/test-*.mjs`, 20 suites):
 
 - IK exacta en casos conocidos y frenada por límites anatómicos.
 - Deformación de piel y ropa continua, sin cruces ni saltos, con
@@ -129,6 +132,8 @@ src/
   scene25d.js             personaje caminando en la sala
   personaje-chica.js      personaje con chaqueta de mezclilla
   personaje-modelo2.js    personaje con pantalón ancho y tacones
+  baile-pareja.js         dos personas bailando en la sala (motor)
+  baile-tradicional.js    la misma escena cut-out, sin el motor
   demo.js                 personaje y escena base
 personajes/               plantillas y fichas de personaje
 docs/                     guías de creación de personajes

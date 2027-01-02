@@ -543,7 +543,47 @@ function smoothCurve(pts, closed = true, per = 8) {
 }
 
 // Pose pura en t: reposo -> saludo -> salto con giro -> caminata -> cierre.
-export function poseAt(t) {
+
+// Pose de baile por código, espejo de la del Modelo 2 para bailar
+// en pareja: paso lateral a 120 bpm, brazos alternos con acento,
+// rodillas altas en la sección central, balanceo en contrafase.
+function poseBaileChica(t, baile, fase) {
+  const sk = buildSkeleton();
+  const b = (id) => sk.get(id);
+  const w = Math.PI * 2;
+  const s = Math.sin(w * t + fase);
+  const liftN = Math.max(0, Math.sin(w * t + fase));
+  const liftF = Math.max(0, -Math.sin(w * t + fase));
+  const rodillas = 1 + 0.9 * smoothstep(13, 14, t) * (1 - smoothstep(19, 20, t));
+  const acento = smoothstep(3.4, 3.7, t % 4) * (1 - smoothstep(3.95, 4.0, t % 4));
+  const bobY = baile * (10 + 16 * Math.abs(Math.cos(w * t + fase)));
+  b('pelvis').setAngle(0.13 * s * baile);
+  b('spine').setAngle(-0.09 * s * baile);
+  b('chest').setAngle(0.15 * s * baile);
+  b('neck').setAngle(-0.08 * s * baile);
+  b('head').setAngle(-0.20 * s * baile);
+  const upN = clamp(0.5 + 0.5 * Math.sin(w * t + fase + Math.PI / 2) + acento, 0, 1);
+  const upF = clamp(0.5 - 0.5 * Math.sin(w * t + fase + Math.PI / 2) + acento, 0, 1);
+  const wrN = V.lerp(ptRaw([92, 168]), ptRaw([112, 30]), easeInOut(upN * baile));
+  const wrF = V.lerp(ptRaw([-92, 168]), ptRaw([-112, 30]), easeInOut(upF * baile));
+  const armFlex = solveTwoBoneIK(b('shN'), b('elN'), P.wrN, wrN, -1, ANATOMICAL_LIMITS.codo);
+  solveTwoBoneIK(b('shF'), b('elF'), P.wrF, wrF, 1, ANATOMICAL_LIMITS.codo);
+  const ankN = [P.ankN[0] + baile * (68 * s + 40 * liftN),
+    P.ankN[1] - bobY - baile * 150 * rodillas * liftN * liftN];
+  const ankF = [P.ankF[0] + baile * (68 * s - 40 * liftF),
+    P.ankF[1] - bobY - baile * 150 * rodillas * liftF * liftF];
+  const legFlex = solveTwoBoneIK(b('hipN'), b('kneeN'), P.ankN, ankN, 1, ANATOMICAL_LIMITS.rodilla);
+  const legFlexF = solveTwoBoneIK(b('hipF'), b('kneeF'), P.ankF, ankF, 1, ANATOMICAL_LIMITS.rodilla);
+  return {
+    sk, waveAmt: acento, legDemo: baile, walkPhase: w * t + fase,
+    stepN: s, stepF: -s,
+    gaitN: gaitState(t + fase / w), gaitF: gaitState(t + fase / w + 0.5),
+    armFlex, legFlex, legFlexF, hop: 0, bobY,
+  };
+}
+
+export function poseAt(t, { baile = 0, fase = 0 } = {}) {
+  if (baile > 0) return poseBaileChica(t, baile, fase);
   const sk = buildSkeleton();
   const b = (id) => sk.get(id);
   const wave = smoothstep(0.7, 1.4, t) * (1 - smoothstep(3.0, 3.6, t))
@@ -601,21 +641,23 @@ export function poseAt(t) {
 }
 
 const poseCache = new Map();
-function poseCached(tau) {
-  const key = Math.round(tau * 120);
-  if (!poseCache.has(key)) poseCache.set(key, poseAt(key / 120));
+function poseCached(tau, poseOpts = null) {
+  const key = Math.round(tau * 120) + '|' + JSON.stringify(poseOpts || {});
+  if (!poseCache.has(key)) {
+    poseCache.set(key, poseAt(Math.round(tau * 120) / 120, poseOpts || {}));
+  }
   return poseCache.get(key);
 }
-function boneAnchor(boneId, bindPoint) {
+function boneAnchor(boneId, bindPoint, poseOpts = null) {
   return (tau) => {
-    const { sk, bobY } = poseCached(tau);
+    const { sk, bobY } = poseCached(tau, poseOpts);
     const bone = sk.get(boneId);
     const p = bone.worldTransform().apply(bindPoint);
     return { pos: [p[0], p[1] + bobY], angle: totalAngle(bone) };
   };
 }
-function bodyColliders(tau) {
-  const { sk, bobY } = poseCached(tau);
+const bodyCollidersCon = (poseOpts = null) => (tau) => {
+  const { sk, bobY } = poseCached(tau, poseOpts);
   const at = (id, p) => {
     const q = sk.get(id).worldTransform().apply(p);
     return [q[0], q[1] + bobY];
@@ -624,35 +666,42 @@ function bodyColliders(tau) {
     { c: at('head', P.head), r: U(0.42) },
     { a: at('chest', P.pecho), b: at('pelvis', P.pelvis), r: U(0.46) },
   ];
-}
+};
 const strand = (n, lenPx, bend) => Array.from({ length: n }, (_, i) => {
   const f = i / (n - 1);
   return [bend * Math.sin(f * Math.PI * 0.75), lenPx * f];
 });
-function jacketHemChains() {
+function jacketHemChains(poseOpts = null) {
   // Borde libre inferior de la chaqueta (issue #10.4).
   return freeEdgeChains([-42, 0, 42].map((x) => ({
-    anchorAt: boneAnchor('pelvis', pt([x, 248])),
+    anchorAt: boneAnchor('pelvis', pt([x, 248]), poseOpts),
     restOffsets: [[0, 0], [0, 36], [0, 72]],
-  })), { stiffness: 0.10 });
+  })), { stiffness: 0.10, seqKeyPrefix: 'chica.jacketHem',
+    seqSignature: JSON.stringify(poseOpts || {}) });
 }
-function hairChains() {
+function hairChains(poseOpts = null) {
   // Cabello largo hasta la cintura (~1.9 H desde la coronilla)
   return {
     izq: new SecondaryChain({
+      seqKey: 'chica.hair.izq',
+      seqSignature: JSON.stringify(poseOpts || {}),
       restOffsets: strand(9, U(1.75), -52),
-      anchorAt: boneAnchor('head', pt([-38, 22])),
-      gravity: 2400, damping: 0.982, stiffness: 0.05, colliders: bodyColliders,
+      anchorAt: boneAnchor('head', pt([-38, 22]), poseOpts),
+      gravity: 2400, damping: 0.982, stiffness: 0.05, colliders: bodyCollidersCon(poseOpts),
     }),
     der: new SecondaryChain({
+      seqKey: 'chica.hair.der',
+      seqSignature: JSON.stringify(poseOpts || {}),
       restOffsets: strand(9, U(1.75), 52),
-      anchorAt: boneAnchor('head', pt([38, 22])),
-      gravity: 2400, damping: 0.982, stiffness: 0.05, colliders: bodyColliders,
+      anchorAt: boneAnchor('head', pt([38, 22]), poseOpts),
+      gravity: 2400, damping: 0.982, stiffness: 0.05, colliders: bodyCollidersCon(poseOpts),
     }),
     centro: new SecondaryChain({
+      seqKey: 'chica.hair.centro',
+      seqSignature: JSON.stringify(poseOpts || {}),
       restOffsets: strand(9, U(1.85), 14),
-      anchorAt: boneAnchor('head', pt([8, 8])),
-      gravity: 2400, damping: 0.984, stiffness: 0.045, colliders: bodyColliders,
+      anchorAt: boneAnchor('head', pt([8, 8]), poseOpts),
+      gravity: 2400, damping: 0.984, stiffness: 0.045, colliders: bodyCollidersCon(poseOpts),
     }),
   };
 }
@@ -692,8 +741,8 @@ function shoe(shinBone, ankleBind, gait, far, bobY, hop = 0) {
   });
 }
 
-export function frameDrawList(t, { forma = false, formaAlpha = 0.95, paneles = true } = {}) {
-  const pose = poseAt(t);
+export function frameDrawList(t, { forma = false, formaAlpha = 0.95, paneles = true, poseOpts = null } = {}) {
+  const pose = poseAt(t, poseOpts || {});
   const { sk, waveAmt, legDemo, stepN, stepF, gaitN, gaitF,
     armFlex, legFlex, legFlexF, hop, bobY } = pose;
   const meshes = buildMeshes(sk);
@@ -718,7 +767,7 @@ export function frameDrawList(t, { forma = false, formaAlpha = 0.95, paneles = t
   const legSJoint = len('hipN', 'kneeN') / (len('hipN', 'kneeN') + len('kneeN', 'ankN'));
   const headT = b('head').worldTransform();
   const chestT = b('chest').worldTransform();
-  const chains = hairChains();
+  const chains = hairChains(poseOpts);
 
   // Cabello trasero: masa larga + mechones con física
   const hairBackBind = [
@@ -800,7 +849,7 @@ export function frameDrawList(t, { forma = false, formaAlpha = 0.95, paneles = t
     const g = deformGarmentPart(part, [
       { sJoint: 0.85, flex: waveAmt * 0.5, innerSign: -1 },
       { sJoint: 0.18, flex: 0.1 + legDemo * 0.7, innerSign: -1 }], {});
-    new FreeEdge({ chains: jacketHemChains(), edge: 'start', depth: 0.22, maxOffset: [14, 8] })
+    new FreeEdge({ chains: jacketHemChains(poseOpts), edge: 'start', depth: 0.22, maxOffset: [14, 8] })
       .apply(part.mesh, g.deformed, t);
     for (const d of g.draw) draw.push({ ...d, pts: shift(d.pts) });
   }

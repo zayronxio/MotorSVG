@@ -78,3 +78,42 @@ Evaluado y **no** cambiado por defecto:
 - Evitar el PNG intermedio: el guardado es ~20% de la etapa, pero
   un pipe crudo ordenado a ffmpeg pierde el paralelismo o exige
   mover ~6 MB por fotograma entre procesos; no compensa por ahora.
+
+## Física incremental en render secuencial (integrada)
+
+La física secundaria ya no se resimula desde t=0 en cada fotograma
+cuando el render es secuencial por lotes: una sesión
+`SequentialPhysics` guarda el estado de cada cadena (identidad
+estable `seqKey` + firma de parámetros y poseOpts) y avanza solo los
+sub-pasos nuevos. `frame(t)` sin sesión sigue siendo puro para
+acceso aleatorio. Firma distinta o tiempo que retrocede: fallback
+al método puro para ese fotograma, sin contaminar el estado. La
+salida secuencial es idéntica a la pura (verificado fotograma a
+fotograma en cadena, demo y escena de baile,
+`tools/test-fisica-incremental.mjs`).
+
+Re-medición de la escena de baile completa (24 s, 720 fotogramas,
+1080×1920, 30 fps, dos personas; VM 4 vCPU compartidas; cálculo en
+proceso, dos corridas; rasterización Pillow ×2 con 2 trabajadores;
+encode libx264+AAC con la misma pista):
+
+| Etapa | Motor antes | Motor ahora | Tradicional ahora |
+|---|---|---|---|
+| Cálculo de fotogramas | 4 min 22 s (6 procesos) | **14.6 / 15.1 s** (1 proceso) | 0.23 / 0.26 s |
+| Rasterización PNG ×2 | 3 min 27 s | 3 min 48 s | 2 min 38 s |
+| Encode ffmpeg | 45 s | 56 s | 40 s |
+| **Total** | **≈8 min 35 s** | **≈4 min 59 s** | **≈3 min 18 s** |
+
+El cálculo acelera **≈17.6×** y el total **≈1.72×**; contra el
+método tradicional el motor pasa de tardar 2.7× a 1.5×. En la
+escena hay 11 cadenas simuladas: 28,996 pasos incrementales y
+80,520 puros, estos últimos por los 660 resets de la entrada
+(primeros 2 s, cuando la amplitud del baile en poseOpts cambia en
+cada fotograma y la firma obliga a resimular para ser idéntico al
+puro). Sin ese tramo, una cadena hace 2,880 pasos en 24 s en vez
+de ~1,036,800.
+
+El cuello ahora es la rasterización (≈76% del total del motor),
+seguida del encode. Limitación conocida: serializar la lista de
+dibujo a JSON intermedio (412 MB en esta escena) añade ~16 s si se
+escribe a disco; el cálculo medido arriba no lo incluye.
